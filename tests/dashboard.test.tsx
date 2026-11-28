@@ -273,6 +273,10 @@ describe("AirQualityDashboard", () => {
     });
 
     expect(screen.getByTestId("us-aqi-value")).toHaveTextContent("165");
+    // Cooldown is NOT started on failure, allowing immediate user retry
+    expect(
+      screen.getByRole("button", { name: "Refresh air quality data" })
+    ).not.toBeDisabled();
   });
 
   it("prevents duplicate requests on repeated refresh clicks while in-flight", async () => {
@@ -318,7 +322,12 @@ describe("AirQualityDashboard", () => {
     await waitFor(() => {
       expect(screen.getByTestId("us-aqi-value")).toHaveTextContent("140");
     });
-    expect(refreshBtn).not.toBeDisabled();
+    expect(refreshBtn).toBeDisabled();
+    expect(refreshBtn).toHaveTextContent(/Refresh \(30s\)/);
+
+    // Duplicate clicks during cooldown are ignored and do not trigger extra fetches
+    fireEvent.click(refreshBtn);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("clears previous city data and refreshes using the newly selected city coordinates", async () => {
@@ -545,6 +554,10 @@ describe("AirQualityDashboard", () => {
     });
 
     expect(screen.getByTestId("us-aqi-value")).toHaveTextContent("165");
+    // Cooldown is NOT started on failure, allowing immediate user retry
+    expect(
+      screen.getByRole("button", { name: "Refresh air quality data" })
+    ).not.toBeDisabled();
   });
 
   it("aborts pending City A request on rapid switch to City B and ignores late City A response", async () => {

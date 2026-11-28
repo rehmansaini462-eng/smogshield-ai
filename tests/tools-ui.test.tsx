@@ -343,4 +343,123 @@ describe("ToolsPage", () => {
       });
     });
   });
+
+  describe("refresh protection and cooldown", () => {
+    it("disables refresh button and prevents duplicate requests while in-flight", async () => {
+      let resolveRefresh: ((value: Response) => void) | undefined;
+      const refreshPromise = new Promise<Response>((resolve) => {
+        resolveRefresh = resolve;
+      });
+
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.includes("/api/air-quality/forecast")) {
+            if (url.includes("fresh=1")) {
+              return refreshPromise;
+            }
+            return new Response(JSON.stringify({ data: GOOD_FORECAST }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+          return new Response(JSON.stringify({ data: null }), { status: 200 });
+        });
+
+      renderTools();
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole("button", { name: "Refresh forecast" })
+        ).toBeInTheDocument();
+      });
+
+      const refreshBtn = screen.getByRole("button", {
+        name: "Refresh forecast",
+      });
+      expect(refreshBtn).not.toBeDisabled();
+
+      // Click refresh
+      fireEvent.click(refreshBtn);
+
+      // In flight: button is disabled and shows Refreshing...
+      expect(refreshBtn).toBeDisabled();
+      expect(refreshBtn).toHaveTextContent("Refreshing...");
+
+      // Repeated clicks while in-flight do not trigger duplicate calls
+      fireEvent.click(refreshBtn);
+      fireEvent.click(refreshBtn);
+
+      const forecastCalls = fetchSpy.mock.calls.filter(([url]) =>
+        String(url).includes("/api/air-quality/forecast")
+      );
+      // 1 initial load + 1 fresh manual refresh
+      expect(forecastCalls.length).toBe(2);
+
+      // Resolve refresh
+      resolveRefresh?.(
+        new Response(JSON.stringify({ data: GOOD_FORECAST }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+
+      // After successful refresh: 30-second cooldown activates
+      await waitFor(() => {
+        expect(refreshBtn).toHaveTextContent(/Refresh \(30s\)/);
+      });
+      expect(refreshBtn).toBeDisabled();
+
+      // Duplicate clicks during cooldown are ignored
+      fireEvent.click(refreshBtn);
+      const callsAfterClick = fetchSpy.mock.calls.filter(([url]) =>
+        String(url).includes("/api/air-quality/forecast")
+      );
+      expect(callsAfterClick.length).toBe(2);
+    });
+
+    it("does not start cooldown when manual refresh fails", async () => {
+      let callCount = 0;
+      vi.spyOn(globalThis, "fetch").mockImplementation(
+        async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.includes("/api/air-quality/forecast")) {
+            callCount++;
+            if (callCount === 1) {
+              return new Response(JSON.stringify({ data: GOOD_FORECAST }), {
+                status: 200,
+              });
+            }
+            return new Response(
+              JSON.stringify({ error: { message: "Upstream failure" } }),
+              { status: 502 }
+            );
+          }
+          return new Response(JSON.stringify({ data: null }), { status: 200 });
+        }
+      );
+
+      renderTools();
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole("button", { name: "Refresh forecast" })
+        ).toBeInTheDocument();
+      });
+
+      const refreshBtn = screen.getByRole("button", {
+        name: "Refresh forecast",
+      });
+      fireEvent.click(refreshBtn);
+
+      // When it fails, the error banner appears with retry button and cooldown is NOT started
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toHaveTextContent("Upstream failure");
+      });
+
+      const retryBtn = screen.getByRole("button", { name: "Retry forecast" });
+      expect(retryBtn).not.toBeDisabled();
+    });
+  });
 });

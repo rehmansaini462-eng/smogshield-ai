@@ -12,6 +12,7 @@ interface AqiHeroCardProps {
   lastFetchedAt: Date | null;
   isRefreshing: boolean;
   isLoading?: boolean;
+  refreshCooldown?: number;
   onRefresh: () => void;
 }
 
@@ -103,6 +104,7 @@ export function AqiHeroCard({
   lastFetchedAt,
   isRefreshing,
   isLoading = false,
+  refreshCooldown = 0,
   onRefresh,
 }: AqiHeroCardProps) {
   const styles = CATEGORY_STYLES[data.category.id];
@@ -153,7 +155,7 @@ export function AqiHeroCard({
           <button
             type="button"
             onClick={onRefresh}
-            disabled={isRefreshing || isLoading}
+            disabled={isRefreshing || isLoading || refreshCooldown > 0}
             aria-label="Refresh air quality data"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/90 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400"
           >
@@ -161,7 +163,13 @@ export function AqiHeroCard({
               className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
               aria-hidden="true"
             />
-            <span>{isRefreshing ? "Refreshing..." : "Refresh"}</span>
+            <span>
+              {isRefreshing
+                ? "Refreshing..."
+                : refreshCooldown > 0
+                ? `Refresh (${refreshCooldown}s)`
+                : "Refresh"}
+            </span>
           </button>
         </div>
       </div>

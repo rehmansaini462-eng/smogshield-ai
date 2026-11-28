@@ -27,6 +27,7 @@ export interface AirQualitySessionValue {
   lastFetchedAt: Date | null;
   isLoading: boolean;
   isRefreshing: boolean;
+  refreshCooldown: number;
   errorMessage: string | null;
   selectLocation: (location: GeocodingLocation) => void;
   refresh: () => void;
@@ -53,6 +54,15 @@ export function useAirQualityState(): AirQualitySessionValue {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [refreshCooldown, setRefreshCooldown] = useState(0);
+
+  useEffect(() => {
+    if (refreshCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setRefreshCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [refreshCooldown]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,6 +105,9 @@ export function useAirQualityState(): AirQualitySessionValue {
         setAirQuality(payload.data);
         setLastFetchedAt(new Date());
         setErrorMessage(null);
+        if (isManualRefresh) {
+          setRefreshCooldown(30);
+        }
       } catch (error) {
         if (controller.signal.aborted || isAbortError(error)) {
           return;
@@ -126,10 +139,11 @@ export function useAirQualityState(): AirQualitySessionValue {
     setIsRefreshing(false);
     setErrorMessage(null);
     setRefreshTick(0);
+    setRefreshCooldown(0);
   }
 
   function refresh() {
-    if (isLoading || isRefreshing) {
+    if (isLoading || isRefreshing || refreshCooldown > 0) {
       return;
     }
 
@@ -149,6 +163,7 @@ export function useAirQualityState(): AirQualitySessionValue {
     lastFetchedAt,
     isLoading,
     isRefreshing,
+    refreshCooldown,
     errorMessage,
     selectLocation,
     refresh,

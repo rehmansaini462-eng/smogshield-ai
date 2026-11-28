@@ -55,6 +55,7 @@ function AirQualityDashboardView({
             lastFetchedAt={lastFetchedAt}
             isRefreshing={isRefreshing}
             isLoading={isLoading}
+            refreshCooldown={session.refreshCooldown}
             onRefresh={refresh}
           />
           <PollutantGrid pollutants={airQuality.pollutants} />

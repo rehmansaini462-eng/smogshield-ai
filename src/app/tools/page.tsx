@@ -61,8 +61,32 @@ const DEFAULT_PLAN_INPUT: ActivityPlanInput = {
 function useForecast(location: GeocodingLocation | null) {
   const [forecastData, setForecastData] = useState<ForecastData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [freshTick, setFreshTick] = useState(0);
+  const [refreshCooldown, setRefreshCooldown] = useState(0);
+
+  useEffect(() => {
+    if (refreshCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setRefreshCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [refreshCooldown]);
+
+  const [prevLocKey, setPrevLocKey] = useState<string | null>(
+    location ? `${location.latitude},${location.longitude}` : null
+  );
+  const currentLocKey = location
+    ? `${location.latitude},${location.longitude}`
+    : null;
+
+  if (currentLocKey !== prevLocKey) {
+    setPrevLocKey(currentLocKey);
+    setFreshTick(0);
+    setRefreshCooldown(0);
+    setIsRefreshing(false);
+  }
 
   useEffect(() => {
     if (!location) return;
@@ -72,7 +96,9 @@ function useForecast(location: GeocodingLocation | null) {
     const isFresh = freshTick > 0;
 
     async function load() {
-      setIsLoading(true);
+      if (!isFresh) {
+        setIsLoading(true);
+      }
       setErrorMessage(null);
 
       try {
@@ -105,12 +131,16 @@ function useForecast(location: GeocodingLocation | null) {
         }
 
         setForecastData(payload.data);
+        if (isFresh) {
+          setRefreshCooldown(30);
+        }
       } catch (err) {
         if (controller.signal.aborted || isAbortError(err)) return;
         setErrorMessage("Network error while loading forecast. Please retry.");
       } finally {
         if (!controller.signal.aborted) {
           setIsLoading(false);
+          setIsRefreshing(false);
         }
       }
     }
@@ -120,18 +150,37 @@ function useForecast(location: GeocodingLocation | null) {
   }, [location, freshTick]);
 
   function refresh() {
+    if (isLoading || isRefreshing || refreshCooldown > 0) return;
+    if (forecastData !== null) {
+      setIsRefreshing(true);
+    } else {
+      setIsLoading(true);
+    }
     setFreshTick((n) => n + 1);
   }
 
-  return { forecastData, isLoading, errorMessage, refresh };
+  return {
+    forecastData,
+    isLoading,
+    isRefreshing,
+    errorMessage,
+    refresh,
+    refreshCooldown,
+  };
 }
 
 export default function ToolsPage() {
   const sharedCtx = useOptionalAirQualityContext();
   const selectedLocation = sharedCtx?.selectedLocation ?? null;
 
-  const { forecastData, isLoading, errorMessage, refresh } =
-    useForecast(selectedLocation);
+  const {
+    forecastData,
+    isLoading,
+    isRefreshing,
+    errorMessage,
+    refresh,
+    refreshCooldown,
+  } = useForecast(selectedLocation);
 
   const [planInput, setPlanInput] = useState<ActivityPlanInput>(DEFAULT_PLAN_INPUT);
 
@@ -187,11 +236,19 @@ export default function ToolsPage() {
             <button
               type="button"
               onClick={refresh}
+              disabled={isLoading || isRefreshing || refreshCooldown > 0}
               aria-label="Refresh forecast"
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-sm font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-sm font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400"
             >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              Refresh
+              <RefreshCw
+                className={`h-4 w-4 ${isRefreshing || isLoading ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              {isRefreshing || isLoading
+                ? "Refreshing..."
+                : refreshCooldown > 0
+                ? `Refresh (${refreshCooldown}s)`
+                : "Refresh"}
             </button>
           </div>
 
