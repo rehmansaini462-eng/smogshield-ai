@@ -1,0 +1,243 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/assistant",
+}));
+
+import AssistantPage from "@/app/assistant/page";
+import { AirQualityProvider } from "@/components/shared/AirQualityContext";
+import { ChatMessage } from "@/components/assistant/ChatMessage";
+
+describe("AssistantPage", () => {
+  beforeEach(() => {
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("renders assistant header, suggested questions, and no-context notice", () => {
+    render(<AssistantPage />);
+
+    expect(
+      screen.getByRole("heading", { name: "SmogShield AI Assistant" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/No live air-quality context loaded/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Is it safe to exercise outdoors right now?")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+  });
+
+  it("sends a message, shows typing indicator, and displays the AI response", async () => {
+    let resolveFetch: ((value: Response) => void) | undefined;
+    const pendingFetch = new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    });
+
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockReturnValueOnce(pendingFetch);
+
+    render(<AssistantPage />);
+
+    const input = screen.getByLabelText("Ask SmogShield AI Assistant");
+    fireEvent.change(input, {
+      target: { value: "When should we wear an N95 mask?" },
+    });
+
+    const sendBtn = screen.getByRole("button", { name: "Send message" });
+    expect(sendBtn).not.toBeDisabled();
+    fireEvent.click(sendBtn);
+
+    expect(
+      screen.getByText("When should we wear an N95 mask?")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("status", {
+        name: "SmogShield AI is generating a response",
+      })
+    ).toBeInTheDocument();
+
+    resolveFetch?.(
+      new Response(
+        JSON.stringify({
+          reply:
+            "Wear a well-fitted N95/KN95 respirator when PM2.5 or AQI reaches unhealthy levels.",
+          model: "gemini-2.5-flash",
+          timestamp: new Date().toISOString(),
+        }),
+        { status: 200 }
+      )
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Wear a well-fitted N95\/KN95 respirator/)
+      ).toBeInTheDocument();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/assistant",
+      expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("shows error banner with retry when assistant request fails", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: "AI_UPSTREAM_ERROR",
+              message: "Unable to get a response from the AI assistant right now.",
+            },
+          }),
+          { status: 502 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            reply: "Recovered response from assistant.",
+            model: "gemini-2.5-flash",
+            timestamp: new Date().toISOString(),
+          }),
+          { status: 200 }
+        )
+      );
+
+    render(<AssistantPage />);
+
+    const input = screen.getByLabelText("Ask SmogShield AI Assistant");
+    fireEvent.change(input, { target: { value: "What does US AQI mean?" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Assistant request failed"
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Recovered response from assistant.")
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("renders formatted Markdown safely and unescapes backslash-escaped delimiters without raw HTML", () => {
+    const { container } = render(
+      <ChatMessage
+        message={{
+          id: "m1",
+          role: "assistant",
+          timestamp: "2026-11-28T19:00:00.000Z",
+          content: [
+            "## Indoor Protection",
+            "Keep \\*\\*windows closed\\*\\* and use *HEPA* filtration.",
+            "\\* Avoid strenuous outdoor exercise.",
+            "\\* Check <script>alert(1)</script> safety.",
+          ].join("\n"),
+        }}
+      />
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Indoor Protection" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("windows closed").tagName).toBe("STRONG");
+    expect(screen.getByText("HEPA").tagName).toBe("EM");
+    expect(
+      screen.getByText("Avoid strenuous outdoor exercise.")
+    ).toBeInTheDocument();
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.textContent).not.toContain("\\*\\*");
+  });
+
+  it("uses live selected-location context and distinguishes observation vs fetched timestamps", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: {
+              latitude: 31.55,
+              longitude: 74.34,
+              timezone: "Asia/Karachi",
+              updatedAt: "2026-11-28T18:00",
+              usAqi: 184,
+              europeanAqi: 96,
+              category: {
+                id: "unhealthy",
+                label: "Unhealthy",
+                rangeLabel: "151–200",
+                description: "Everyone may begin to experience health effects.",
+                healthGuidance: "Limit prolonged outdoor exertion.",
+              },
+              pollutants: [
+                {
+                  key: "pm2_5",
+                  label: "Fine Particulate Matter",
+                  shortLabel: "PM2.5",
+                  value: 102.4,
+                  unit: "μg/m³",
+                  description: "Fine particles",
+                },
+              ],
+              source: "Open-Meteo",
+            },
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            reply: "Grounded reply for Lahore.",
+            model: "gemini-3.8-flash",
+            timestamp: new Date().toISOString(),
+          }),
+          { status: 200 }
+        )
+      );
+
+    render(
+      <AirQualityProvider>
+        <AssistantPage />
+      </AirQualityProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Lahore, Pakistan/)).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/US AQI: 184 \(Unhealthy\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Observation: 2026-11-28 18:00/)).toBeInTheDocument();
+    expect(screen.getByText(/Fetched:/)).toBeInTheDocument();
+
+    const input = screen.getByLabelText("Ask SmogShield AI Assistant");
+    fireEvent.change(input, { target: { value: "Is it safe outside?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Grounded reply for Lahore.")).toBeInTheDocument();
+    });
+
+    const assistantCall = fetchMock.mock.calls[1];
+    const parsedBody = JSON.parse(String(assistantCall?.[1]?.body)) as {
+      context?: {
+        location?: { name?: string };
+        airQuality?: { usAqi?: number };
+      };
+    };
+    expect(parsedBody.context?.location?.name).toBe("Lahore");
+    expect(parsedBody.context?.airQuality?.usAqi).toBe(184);
+  });
+});

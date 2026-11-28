@@ -1,0 +1,288 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { Bot, MapPin, ShieldAlert, Trash2, Wind } from "lucide-react";
+import { ChatMessage } from "./ChatMessage";
+import { ChatInput } from "./ChatInput";
+import { SuggestedQuestions } from "./SuggestedQuestions";
+import { TypingIndicator } from "./TypingIndicator";
+import { StatusBanner } from "@/components/shared/StatusBanner";
+import { useOptionalAirQualityContext } from "@/components/shared/AirQualityContext";
+import { MAX_HISTORY_MESSAGES } from "@/lib/validation/assistant";
+import type {
+  AssistantAirQualityContext,
+  AssistantResponsePayload,
+  ChatMessageItem,
+} from "@/types/assistant";
+
+function createMessageId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export function AssistantChat() {
+  const airQualitySession = useOptionalAirQualityContext();
+  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const [isSending, setIsSending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isSending]);
+
+  const activeLocation = airQualitySession?.selectedLocation;
+  const activeAirQuality = airQualitySession?.airQuality ?? null;
+  const lastFetchedAt = airQualitySession?.lastFetchedAt ?? null;
+  const isContextLoading = airQualitySession?.isLoading ?? false;
+
+  function buildContextPayload(): AssistantAirQualityContext | undefined {
+    if (!activeLocation && !activeAirQuality) {
+      return undefined;
+    }
+    return {
+      location: activeLocation
+        ? {
+            name: activeLocation.name,
+            admin1: activeLocation.admin1,
+            country: activeLocation.country,
+            latitude: activeLocation.latitude,
+            longitude: activeLocation.longitude,
+          }
+        : undefined,
+      airQuality: activeAirQuality,
+    };
+  }
+
+  async function sendMessage(text: string, options?: { isRetry?: boolean }) {
+    const trimmed = text.trim();
+    if (!trimmed || isSending) {
+      return;
+    }
+
+    setErrorMessage(null);
+    setLastFailedPrompt(null);
+
+    let historySource = messages;
+    if (!options?.isRetry) {
+      const userMessage: ChatMessageItem = {
+        id: createMessageId(),
+        role: "user",
+        content: trimmed,
+        timestamp: new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, userMessage]);
+    } else {
+      // Exclude the last user message from history if retrying it as the current message
+      const last = messages[messages.length - 1];
+      if (last?.role === "user" && last.content === trimmed) {
+        historySource = messages.slice(0, -1);
+      }
+    }
+
+    const recentHistory = historySource
+      .slice(-MAX_HISTORY_MESSAGES)
+      .map((item) => ({
+        role: item.role,
+        content: item.content,
+      }));
+
+    setIsSending(true);
+
+    try {
+      const response = await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: trimmed,
+          history: recentHistory,
+          context: buildContextPayload(),
+        }),
+      });
+
+      const payload = (await response.json()) as Partial<AssistantResponsePayload> & {
+        error?: { message?: string };
+      };
+
+      if (!response.ok || !payload.reply) {
+        setErrorMessage(
+          payload.error?.message ??
+            "Unable to get a response from SmogShield AI Assistant."
+        );
+        setLastFailedPrompt(trimmed);
+        return;
+      }
+
+      const assistantMessage: ChatMessageItem = {
+        id: createMessageId(),
+        role: "assistant",
+        content: payload.reply,
+        timestamp: payload.timestamp ?? new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, assistantMessage]);
+    } catch {
+      setErrorMessage(
+        "Network error while contacting SmogShield AI Assistant."
+      );
+      setLastFailedPrompt(trimmed);
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  function handleRetry() {
+    if (lastFailedPrompt) {
+      void sendMessage(lastFailedPrompt, { isRetry: true });
+    }
+  }
+
+  function handleClear() {
+    if (isSending) {
+      return;
+    }
+    setMessages([]);
+    setErrorMessage(null);
+    setLastFailedPrompt(null);
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-4 px-4 py-6 sm:px-6 sm:py-8">
+      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/75 p-5 sm:flex-row sm:items-center">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-teal-500/30 bg-teal-500/10 text-teal-400">
+            <Bot className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-slate-50">
+              SmogShield AI Assistant
+            </h1>
+            <p className="mt-1 text-sm text-slate-400">
+              Ask about AQI levels, outdoor activity, masks, and indoor air
+              protection grounded in live city measurements.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleClear}
+          disabled={isSending || messages.length === 0}
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/90 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400"
+        >
+          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Clear chat</span>
+        </button>
+      </section>
+
+      <section
+        aria-label="Live air quality context"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-slate-900/50 px-4 py-2.5 text-xs"
+      >
+        {activeAirQuality && activeLocation ? (
+          <div className="flex flex-wrap items-center gap-2 text-slate-300">
+            <MapPin className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
+            <span>
+              Grounded in live data for{" "}
+              <strong className="font-semibold text-slate-100">
+                {activeLocation.name}
+                {activeLocation.country ? `, ${activeLocation.country}` : ""}
+              </strong>
+            </span>
+            <span className="rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 font-medium text-teal-300">
+              US AQI:{" "}
+              {activeAirQuality.usAqi !== null
+                ? Math.round(activeAirQuality.usAqi)
+                : "Unavailable"}{" "}
+              ({activeAirQuality.category.label})
+            </span>
+            <span className="text-[11px] text-slate-400">
+              Observation:{" "}
+              {activeAirQuality.updatedAt
+                ? activeAirQuality.updatedAt.replace("T", " ")
+                : "Unavailable"}
+              {lastFetchedAt
+                ? ` · Fetched: ${lastFetchedAt.toLocaleTimeString()}`
+                : ""}
+            </span>
+          </div>
+        ) : isContextLoading && activeLocation ? (
+          <div className="flex flex-wrap items-center gap-2 text-slate-400">
+            <Wind className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
+            <span>
+              Loading live air quality for {activeLocation.name}
+              {activeLocation.country ? `, ${activeLocation.country}` : ""}...
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2 text-slate-400">
+            <Wind className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+            <span>
+              No live air-quality context loaded. General guidance mode active.
+            </span>
+            <Link
+              href="/"
+              className="font-medium text-teal-400 hover:underline"
+            >
+              Load a city on Dashboard
+            </Link>
+          </div>
+        )}
+
+        <div className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+          <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>General information only · Not medical advice</span>
+        </div>
+      </section>
+
+      {errorMessage ? (
+        <StatusBanner
+          title="Assistant request failed"
+          message={errorMessage}
+          onRetry={lastFailedPrompt ? handleRetry : undefined}
+        />
+      ) : null}
+
+      <section
+        aria-label="Chat conversation"
+        className="flex min-h-[380px] flex-1 flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60"
+      >
+        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+          {messages.length === 0 ? (
+            <div className="flex h-full flex-col justify-center gap-5 py-6">
+              <div className="max-w-lg space-y-1.5">
+                <p className="text-sm font-medium text-slate-200">
+                  How can SmogShield AI help today?
+                </p>
+                <p className="text-sm text-slate-400">
+                  Choose a suggested question below or type your own question
+                  about local smog, health precautions, or indoor air quality.
+                </p>
+              </div>
+              <SuggestedQuestions
+                disabled={isSending}
+                onSelect={(question) => void sendMessage(question)}
+              />
+            </div>
+          ) : (
+            <>
+              {messages.map((msg) => (
+                <ChatMessage key={msg.id} message={msg} />
+              ))}
+              {isSending ? <TypingIndicator /> : null}
+              <div ref={messagesEndRef} />
+            </>
+          )}
+        </div>
+
+        <ChatInput
+          isSending={isSending}
+          onSend={(text) => void sendMessage(text)}
+        />
+      </section>
+    </div>
+  );
+}

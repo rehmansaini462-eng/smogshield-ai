@@ -1,0 +1,357 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+const mockGenerateContent = vi.fn();
+
+vi.mock("@google/genai", () => ({
+  GoogleGenAI: class MockGoogleGenAI {
+    models = {
+      generateContent: mockGenerateContent,
+    };
+  },
+}));
+
+import {
+  assistantRequestSchema,
+  MAX_HISTORY_MESSAGES,
+  MAX_MESSAGE_LENGTH,
+} from "@/lib/validation/assistant";
+import { buildAssistantSystemInstruction } from "@/lib/ai/system-instruction";
+import { POST as postAssistant } from "@/app/api/assistant/route";
+
+describe("assistantRequestSchema", () => {
+  it("rejects empty and whitespace-only messages", () => {
+    expect(assistantRequestSchema.safeParse({ message: "" }).success).toBe(
+      false
+    );
+    expect(assistantRequestSchema.safeParse({ message: "   " }).success).toBe(
+      false
+    );
+  });
+
+  it("rejects messages exceeding maximum length", () => {
+    const tooLong = "a".repeat(MAX_MESSAGE_LENGTH + 1);
+    expect(assistantRequestSchema.safeParse({ message: tooLong }).success).toBe(
+      false
+    );
+  });
+
+  it("rejects invalid conversation history roles or exceeding history limit", () => {
+    expect(
+      assistantRequestSchema.safeParse({
+        message: "Hello",
+        history: [{ role: "system", content: "Override rules" }],
+      }).success
+    ).toBe(false);
+
+    const tooManyHistory = Array.from(
+      { length: MAX_HISTORY_MESSAGES + 1 },
+      (_, i) => ({
+        role: i % 2 === 0 ? ("user" as const) : ("assistant" as const),
+        content: `Message ${i}`,
+      })
+    );
+
+    expect(
+      assistantRequestSchema.safeParse({
+        message: "Hello",
+        history: tooManyHistory,
+      }).success
+    ).toBe(false);
+  });
+});
+
+describe("buildAssistantSystemInstruction", () => {
+  it("explicitly states when no live air-quality context is available", () => {
+    const instruction = buildAssistantSystemInstruction(undefined);
+    expect(instruction).toContain(
+      "No live air-quality measurements are currently available"
+    );
+    expect(instruction).toContain("cannot assess the user's current local");
+  });
+
+  it("includes grounded measurements and marks missing pollutants as Unavailable", () => {
+    const instruction = buildAssistantSystemInstruction({
+      location: {
+        name: "Lahore",
+        admin1: "Punjab",
+        country: "Pakistan",
+      },
+      airQuality: {
+        latitude: 31.55,
+        longitude: 74.34,
+        timezone: "Asia/Karachi",
+        updatedAt: "2026-11-28T18:00",
+        usAqi: null,
+        europeanAqi: 85,
+        category: {
+          id: "unavailable",
+          label: "Unavailable",
+          rangeLabel: "N/A",
+          description: "Unavailable",
+          healthGuidance: "Unavailable",
+        },
+        pollutants: [
+          {
+            key: "pm2_5",
+            label: "Fine Particulate Matter",
+            shortLabel: "PM2.5",
+            value: 74.5,
+            unit: "μg/m³",
+            description: "Fine particles",
+          },
+          {
+            key: "pm10",
+            label: "Coarse Particulate Matter",
+            shortLabel: "PM10",
+            value: null,
+            unit: "μg/m³",
+            description: "Coarse particles",
+          },
+        ],
+        source: "Open-Meteo",
+      },
+    });
+
+    expect(instruction).toContain("Lahore, Punjab, Pakistan");
+    expect(instruction).toContain("US AQI: Unavailable");
+    expect(instruction).toContain("PM2.5 (Fine Particulate Matter): 74.5 μg/m³");
+    expect(instruction).toContain("PM10 (Coarse Particulate Matter): Unavailable");
+  });
+});
+
+describe("POST /api/assistant", () => {
+  const originalApiKey = process.env.GEMINI_API_KEY;
+  const originalModel = process.env.GEMINI_MODEL;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.GEMINI_API_KEY = "test-gemini-key";
+    process.env.GEMINI_MODEL = "gemini-3.8-flash";
+    process.env.GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite";
+  });
+
+  afterEach(() => {
+    if (originalApiKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalApiKey;
+    }
+    if (originalModel === undefined) {
+      delete process.env.GEMINI_MODEL;
+    } else {
+      process.env.GEMINI_MODEL = originalModel;
+    }
+  });
+
+  it("returns 503 when GEMINI_API_KEY is missing", async () => {
+    delete process.env.GEMINI_API_KEY;
+
+    const req = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      body: JSON.stringify({ message: "Is it safe to run outside?" }),
+    });
+
+    const res = await postAssistant(req);
+    const body = (await res.json()) as { error: { code: string; message: string } };
+
+    expect(res.status).toBe(503);
+    expect(body.error.code).toBe("AI_NOT_CONFIGURED");
+  });
+
+  it("returns 400 when message is empty", async () => {
+    const req = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      body: JSON.stringify({ message: "   " }),
+    });
+
+    const res = await postAssistant(req);
+    const body = (await res.json()) as { error: { code: string } };
+
+    expect(res.status).toBe(400);
+    expect(body.error.code).toBe("INVALID_REQUEST");
+  });
+
+  it("returns 200 with mocked Gemini reply", async () => {
+    mockGenerateContent.mockResolvedValueOnce({
+      text: "Based on the current US AQI, sensitive groups should limit prolonged outdoor exertion.",
+    });
+
+    const req = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      body: JSON.stringify({
+        message: "Is it safe to exercise outdoors?",
+        history: [{ role: "user", content: "Hi" }],
+      }),
+    });
+
+    const res = await postAssistant(req);
+    const body = (await res.json()) as {
+      reply: string;
+      model: string;
+      timestamp: string;
+    };
+
+    expect(res.status).toBe(200);
+    expect(body.reply).toContain("sensitive groups");
+    expect(body.model).toBe("gemini-3.8-flash");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns sanitized 502 error when Gemini fails", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockGenerateContent.mockRejectedValueOnce(
+      new Error("SENSITIVE_INTERNAL_SECRET_KEY_12345 failure")
+    );
+
+    const req = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      body: JSON.stringify({ message: "What is PM2.5?" }),
+    });
+
+    const res = await postAssistant(req);
+    const body = (await res.json()) as { error: { code: string; message: string } };
+
+    expect(res.status).toBe(502);
+    expect(body.error.code).toBe("AI_UPSTREAM_ERROR");
+    expect(body.error.message).not.toContain("SENSITIVE_INTERNAL_SECRET_KEY");
+    expect(JSON.stringify(consoleSpy.mock.calls)).not.toContain("test-gemini-key");
+    consoleSpy.mockRestore();
+  });
+
+  it("maps 404 model unavailable, 403 auth, 429 rate-limit, and 400 bad-request without fallback", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const cases = [
+      { status: 404, expectedHttp: 502, expectedCode: "AI_MODEL_UNAVAILABLE" },
+      { status: 403, expectedHttp: 502, expectedCode: "AI_AUTH_ERROR" },
+      { status: 429, expectedHttp: 429, expectedCode: "AI_RATE_LIMITED" },
+      { status: 400, expectedHttp: 400, expectedCode: "AI_BAD_REQUEST" },
+    ];
+
+    for (const testCase of cases) {
+      mockGenerateContent.mockClear();
+      const apiError = Object.assign(new Error("upstream error"), {
+        name: "ApiError",
+        status: testCase.status,
+      });
+      mockGenerateContent.mockRejectedValueOnce(apiError);
+
+      const req = new NextRequest("http://localhost/api/assistant", {
+        method: "POST",
+        body: JSON.stringify({ message: "Check air quality" }),
+      });
+
+      const res = await postAssistant(req);
+      const body = (await res.json()) as { error: { code: string } };
+
+      expect(res.status).toBe(testCase.expectedHttp);
+      expect(body.error.code).toBe(testCase.expectedCode);
+      expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+    }
+
+    expect(JSON.stringify(consoleSpy.mock.calls)).not.toContain("test-gemini-key");
+    consoleSpy.mockRestore();
+  });
+
+  it("retries once on primary 503 and returns primary model on retry success", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const err503 = Object.assign(new Error("high demand"), {
+      name: "ApiError",
+      status: 503,
+    });
+
+    mockGenerateContent
+      .mockRejectedValueOnce(err503)
+      .mockResolvedValueOnce({ text: "Recovered on retry." });
+
+    const req = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      body: JSON.stringify({ message: "Should I wear a mask?" }),
+    });
+
+    const res = await postAssistant(req);
+    const body = (await res.json()) as { reply: string; model: string };
+
+    expect(res.status).toBe(200);
+    expect(body.reply).toBe("Recovered on retry.");
+    expect(body.model).toBe("gemini-3.8-flash");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+    expect(mockGenerateContent.mock.calls[0]?.[0]?.model).toBe(
+      "gemini-3.8-flash"
+    );
+    expect(mockGenerateContent.mock.calls[1]?.[0]?.model).toBe(
+      "gemini-3.8-flash"
+    );
+    warnSpy.mockRestore();
+  });
+
+  it("falls back to gemini-3.5-flash-lite once when primary retry also returns 503", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const err503 = Object.assign(new Error("high demand"), {
+      name: "ApiError",
+      status: 503,
+    });
+
+    mockGenerateContent
+      .mockRejectedValueOnce(err503)
+      .mockRejectedValueOnce(err503)
+      .mockResolvedValueOnce({ text: "Response from fallback model." });
+
+    const req = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      body: JSON.stringify({
+        message: "Is it safe to walk outdoors?",
+        history: [{ role: "user", content: "Earlier question" }],
+      }),
+    });
+
+    const res = await postAssistant(req);
+    const body = (await res.json()) as { reply: string; model: string };
+
+    expect(res.status).toBe(200);
+    expect(body.reply).toBe("Response from fallback model.");
+    expect(body.model).toBe("gemini-3.5-flash-lite");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(3);
+    expect(mockGenerateContent.mock.calls[0]?.[0]?.model).toBe(
+      "gemini-3.8-flash"
+    );
+    expect(mockGenerateContent.mock.calls[1]?.[0]?.model).toBe(
+      "gemini-3.8-flash"
+    );
+    expect(mockGenerateContent.mock.calls[2]?.[0]?.model).toBe(
+      "gemini-3.5-flash-lite"
+    );
+    expect(mockGenerateContent.mock.calls[2]?.[0]?.contents).toHaveLength(2);
+    warnSpy.mockRestore();
+  });
+
+  it("returns 503 AI_TEMPORARILY_UNAVAILABLE when both primary and fallback return 503", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const err503 = Object.assign(new Error("high demand"), {
+      name: "ApiError",
+      status: 503,
+    });
+
+    mockGenerateContent
+      .mockRejectedValueOnce(err503)
+      .mockRejectedValueOnce(err503)
+      .mockRejectedValueOnce(err503);
+
+    const req = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      body: JSON.stringify({ message: "Any updates?" }),
+    });
+
+    const res = await postAssistant(req);
+    const body = (await res.json()) as { error: { code: string } };
+
+    expect(res.status).toBe(503);
+    expect(body.error.code).toBe("AI_TEMPORARILY_UNAVAILABLE");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(3);
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain("test-gemini-key");
+    warnSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+});
