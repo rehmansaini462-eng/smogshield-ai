@@ -88,3 +88,49 @@ export const openMeteoAirQualityResponseSchema = z.object({
     })
     .optional(),
 });
+
+const isoHourlyTimestampSchema = z
+  .string()
+  .refine(
+    (value) =>
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) &&
+      !Number.isNaN(Date.parse(value)),
+    "Invalid hourly forecast timestamp."
+  );
+
+const nullableHourlyMetricArray = z.array(z.number().finite().nullable());
+
+export const openMeteoHourlyForecastResponseSchema = z
+  .object({
+    latitude: z.number().finite(),
+    longitude: z.number().finite(),
+    timezone: z.string().optional(),
+    hourly: z.object({
+      time: z.array(isoHourlyTimestampSchema).min(1),
+      us_aqi: nullableHourlyMetricArray.optional(),
+      pm2_5: nullableHourlyMetricArray.optional(),
+      pm10: nullableHourlyMetricArray.optional(),
+      ozone: nullableHourlyMetricArray.optional(),
+      uv_index: nullableHourlyMetricArray.optional(),
+    }),
+  })
+  .superRefine((data, ctx) => {
+    const expectedLength = data.hourly.time.length;
+    const metricKeys = [
+      "us_aqi",
+      "pm2_5",
+      "pm10",
+      "ozone",
+      "uv_index",
+    ] as const;
+
+    for (const key of metricKeys) {
+      const arr = data.hourly[key];
+      if (arr !== undefined && arr.length !== expectedLength) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Hourly ${key} array length (${arr.length}) does not match time array length (${expectedLength}).`,
+        });
+      }
+    }
+  });

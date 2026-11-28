@@ -62,3 +62,53 @@ export interface ApiErrorResponse {
     message: string;
   };
 }
+
+export type ActivityProfile = "general" | "sensitive";
+export type ActivityIntensity = "light" | "vigorous";
+export type ActivityDurationHours = 1 | 2 | 3;
+
+export interface HourlyForecastPoint {
+  time: string;
+  usAqi: number | null;
+  pm2_5: number | null;
+  pm10: number | null;
+  ozone: number | null;
+  uvIndex: number | null;
+}
+
+export interface ForecastData {
+  latitude: number;
+  longitude: number;
+  timezone: string;
+  hourly: HourlyForecastPoint[];
+  source: "Open-Meteo";
+}
+
+export interface ActivityPlanInput {
+  profile: ActivityProfile;
+  activity: ActivityIntensity;
+  durationHours: ActivityDurationHours;
+}
+
+export type ActivityWindowSuitability =
+  | "lower-exposure"
+  | "moderate-caution"
+  | "no-suitable-window";
+
+export interface ActivityWindowEvaluation {
+  startTime: string;
+  endTime: string;
+  durationHours: ActivityDurationHours;
+  averageUsAqi: number;
+  peakUsAqi: number;
+  category: AqiCategoryInfo;
+}
+
+export interface ActivityWindowRecommendation {
+  hasRecommendation: boolean;
+  suitability: ActivityWindowSuitability;
+  summary: string;
+  thresholdMaxPeakAqi: number;
+  recommendedWindow: ActivityWindowEvaluation | null;
+  evaluatedWindowsCount: number;
+}
