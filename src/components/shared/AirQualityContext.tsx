@@ -34,6 +34,15 @@ export interface AirQualitySessionValue {
 
 const AirQualityContext = createContext<AirQualitySessionValue | null>(null);
 
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error as { name?: unknown }).name === "AbortError"
+  );
+}
+
 export function useAirQualityState(): AirQualitySessionValue {
   const [selectedLocation, setSelectedLocation] =
     useState<GeocodingLocation>(DEFAULT_LOCATION);
@@ -87,7 +96,7 @@ export function useAirQualityState(): AirQualitySessionValue {
         setLastFetchedAt(new Date());
         setErrorMessage(null);
       } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") {
+        if (controller.signal.aborted || isAbortError(error)) {
           return;
         }
         setErrorMessage(

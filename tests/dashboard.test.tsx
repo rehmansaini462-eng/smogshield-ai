@@ -695,4 +695,77 @@ describe("AirQualityDashboard", () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId("us-aqi-value")).not.toBeInTheDocument();
   });
+
+  it("ignores DOMException AbortError when City A AQI request is cancelled on switch to City B", async () => {
+    let rejectCityA: ((reason?: unknown) => void) | undefined;
+    let resolveCityB: ((value: Response) => void) | undefined;
+    let cityASignal: AbortSignal | undefined;
+
+    const cityAPromise = new Promise<Response>((_resolve, reject) => {
+      rejectCityA = reject;
+    });
+    const cityBPromise = new Promise<Response>((resolve) => {
+      resolveCityB = resolve;
+    });
+
+    vi.spyOn(globalThis, "fetch")
+      .mockImplementationOnce((_url, init) => {
+        cityASignal = init?.signal as AbortSignal | undefined;
+        return cityAPromise;
+      })
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                id: 2643743,
+                name: "London",
+                latitude: 51.51,
+                longitude: -0.13,
+                country: "United Kingdom",
+                countryCode: "GB",
+                admin1: "England",
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      )
+      .mockImplementationOnce(() => cityBPromise);
+
+    render(
+      <AirQualityProvider>
+        <AirQualityDashboard />
+      </AirQualityProvider>
+    );
+
+    const input = screen.getByLabelText("Search city name");
+    fireEvent.change(input, { target: { value: "London" } });
+    fireEvent.submit(input.closest("form")!);
+
+    await waitFor(() => {
+      expect(screen.getByText("London")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /London/i }));
+    expect(cityASignal?.aborted).toBe(true);
+
+    rejectCityA?.(new DOMException("Aborted", "AbortError"));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Loading air quality data")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    resolveCityB?.(
+      new Response(JSON.stringify(createAirQualityPayload({ usAqi: 28 })), {
+        status: 200,
+      })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("us-aqi-value")).toHaveTextContent("28");
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });
