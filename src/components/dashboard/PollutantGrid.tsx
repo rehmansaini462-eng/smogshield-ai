@@ -29,7 +29,9 @@ export function PollutantGrid({ pollutants }: PollutantGridProps) {
         <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
           Current Pollutants &amp; UV
         </h2>
-        <span className="text-xs text-slate-500">Live measurements</span>
+        <span className="text-xs text-slate-500">
+          Current air-quality estimates
+        </span>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

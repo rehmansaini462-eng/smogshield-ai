@@ -69,7 +69,7 @@ describe("Open-Meteo response parsers", () => {
         latitude: 31.55,
         longitude: 74.35,
       })
-    ).toThrow("Current air quality measurements are unavailable");
+    ).toThrow("Current air-quality estimates are unavailable");
   });
 });
 

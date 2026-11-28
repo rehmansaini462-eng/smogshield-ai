@@ -61,8 +61,8 @@ function AirQualityDashboardView({
         </>
       ) : !errorMessage ? (
         <StatusBanner
-          title="No measurements available"
-          message="Select a city above or retry fetching live air quality measurements."
+          title="No air-quality data available"
+          message="Select a city above or retry fetching current air-quality estimates."
           onRetry={refresh}
         />
       ) : null}

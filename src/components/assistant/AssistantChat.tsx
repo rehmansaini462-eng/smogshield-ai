@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bot, MapPin, ShieldAlert, Trash2, Wind } from "lucide-react";
+import {
+  AlertTriangle,
+  Bot,
+  MapPin,
+  RefreshCw,
+  ShieldAlert,
+  Trash2,
+  Wind,
+} from "lucide-react";
 import { ChatMessage } from "./ChatMessage";
 import { ChatInput } from "./ChatInput";
 import { SuggestedQuestions } from "./SuggestedQuestions";
@@ -36,9 +44,12 @@ export function AssistantChat() {
   }, [messages, isSending]);
 
   const activeLocation = airQualitySession?.selectedLocation;
+  const isDefaultLocation = airQualitySession?.isDefaultLocation ?? false;
   const activeAirQuality = airQualitySession?.airQuality ?? null;
   const lastFetchedAt = airQualitySession?.lastFetchedAt ?? null;
   const isContextLoading = airQualitySession?.isLoading ?? false;
+  const contextError = airQualitySession?.errorMessage ?? null;
+  const refreshContext = airQualitySession?.refresh;
 
   function buildContextPayload(): AssistantAirQualityContext | undefined {
     if (!activeLocation && !activeAirQuality) {
@@ -162,7 +173,7 @@ export function AssistantChat() {
             </h1>
             <p className="mt-1 text-sm text-slate-400">
               Ask about AQI levels, outdoor activity, masks, and indoor air
-              protection grounded in live city measurements.
+              protection grounded in Open-Meteo model-based data.
             </p>
           </div>
         </div>
@@ -179,18 +190,27 @@ export function AssistantChat() {
       </section>
 
       <section
-        aria-label="Live air quality context"
+        aria-label="Air quality context"
         className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-slate-900/50 px-4 py-2.5 text-xs"
       >
         {activeAirQuality && activeLocation ? (
           <div className="flex flex-wrap items-center gap-2 text-slate-300">
             <MapPin className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
             <span>
-              Grounded in live data for{" "}
+              Open-Meteo model-based data for{" "}
               <strong className="font-semibold text-slate-100">
                 {activeLocation.name}
+                {activeLocation.admin1 ? `, ${activeLocation.admin1}` : ""}
                 {activeLocation.country ? `, ${activeLocation.country}` : ""}
               </strong>
+            </span>
+            {isDefaultLocation ? (
+              <span className="rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-300">
+                Default location
+              </span>
+            ) : null}
+            <span aria-hidden="true" className="text-slate-600">
+              {" "}·{" "}
             </span>
             <span className="rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 font-medium text-teal-300">
               US AQI:{" "}
@@ -198,6 +218,9 @@ export function AssistantChat() {
                 ? Math.round(activeAirQuality.usAqi)
                 : "Unavailable"}{" "}
               ({activeAirQuality.category.label})
+            </span>
+            <span aria-hidden="true" className="text-slate-600">
+              {" "}·{" "}
             </span>
             <span className="text-[11px] text-slate-400">
               Observation:{" "}
@@ -213,15 +236,42 @@ export function AssistantChat() {
           <div className="flex flex-wrap items-center gap-2 text-slate-400">
             <Wind className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
             <span>
-              Loading live air quality for {activeLocation.name}
+              Loading current air-quality estimates for {activeLocation.name}
+              {activeLocation.admin1 ? `, ${activeLocation.admin1}` : ""}
               {activeLocation.country ? `, ${activeLocation.country}` : ""}...
             </span>
+          </div>
+        ) : contextError ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center gap-2 text-rose-300"
+          >
+            <AlertTriangle
+              className="h-3.5 w-3.5 shrink-0 text-rose-400"
+              aria-hidden="true"
+            />
+            <span>
+              {activeLocation
+                ? `${activeLocation.name}${activeLocation.admin1 ? `, ${activeLocation.admin1}` : ""}${activeLocation.country ? `, ${activeLocation.country}` : ""}: `
+                : ""}
+              {contextError}
+            </span>
+            {refreshContext ? (
+              <button
+                type="button"
+                onClick={refreshContext}
+                className="inline-flex items-center gap-1 rounded-md border border-rose-400/30 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-100 transition-colors hover:bg-rose-500/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                <span>Retry</span>
+              </button>
+            ) : null}
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2 text-slate-400">
             <Wind className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             <span>
-              No live air-quality context loaded. General guidance mode active.
+              No air-quality data loaded. General guidance mode active.
             </span>
             <Link
               href="/"

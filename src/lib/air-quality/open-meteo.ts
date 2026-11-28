@@ -107,7 +107,7 @@ export function parseAirQualityResponse(rawJson: unknown): AirQualityData {
   if (!data.current) {
     throw new AirQualityServiceError(
       "CURRENT_DATA_UNAVAILABLE",
-      "Current air quality measurements are unavailable for this location.",
+      "Current air-quality estimates are unavailable for this location.",
       502
     );
   }

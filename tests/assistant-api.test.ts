@@ -62,10 +62,10 @@ describe("assistantRequestSchema", () => {
 });
 
 describe("buildAssistantSystemInstruction", () => {
-  it("explicitly states when no live air-quality context is available", () => {
+  it("explicitly states when no air-quality context is available", () => {
     const instruction = buildAssistantSystemInstruction(undefined);
     expect(instruction).toContain(
-      "No live air-quality measurements are currently available"
+      "No Open-Meteo model-based air-quality data is currently available"
     );
     expect(instruction).toContain("cannot assess the user's current local");
   });

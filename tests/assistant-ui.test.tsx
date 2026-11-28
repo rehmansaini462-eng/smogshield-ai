@@ -25,7 +25,7 @@ describe("AssistantPage", () => {
       screen.getByRole("heading", { name: "SmogShield AI Assistant" })
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/No live air-quality context loaded/i)
+      screen.getByText(/No air-quality data loaded/i)
     ).toBeInTheDocument();
     expect(
       screen.getByText("Is it safe to exercise outdoors right now?")
@@ -215,12 +215,17 @@ describe("AssistantPage", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Gurdaspur, India/)).toBeInTheDocument();
+      expect(screen.getByText(/Gurdaspur, Punjab, India/)).toBeInTheDocument();
     });
 
+    expect(screen.getByText("Default location")).toBeInTheDocument();
     expect(screen.getByText(/US AQI: 184 \(Unhealthy\)/)).toBeInTheDocument();
     expect(screen.getByText(/Observation: 2026-11-28 18:00/)).toBeInTheDocument();
     expect(screen.getByText(/Fetched:/)).toBeInTheDocument();
+
+    const contextSection = screen.getByLabelText("Air quality context");
+    expect(contextSection.textContent).toContain("Gurdaspur, Punjab, India");
+    expect(contextSection.textContent).not.toContain("IndiaUS AQI");
 
     const input = screen.getByLabelText("Ask SmogShield AI Assistant");
     fireEvent.change(input, { target: { value: "Is it safe outside?" } });
@@ -243,5 +248,63 @@ describe("AssistantPage", () => {
     expect(parsedBody.context?.location?.admin1).toBe("Punjab");
     expect(parsedBody.context?.location?.country).toBe("India");
     expect(parsedBody.context?.airQuality?.usAqi).toBe(184);
+  });
+
+  it("displays context-fetch error with retry and does not send stale AQI when airQuality is null", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: "AIR_QUALITY_UPSTREAM_ERROR",
+              message: "Open-Meteo service temporarily unavailable.",
+            },
+          }),
+          { status: 502 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            reply: "General air quality guidance.",
+            model: "gemini-3.8-flash",
+            timestamp: new Date().toISOString(),
+          }),
+          { status: 200 }
+        )
+      );
+
+    render(
+      <AirQualityProvider>
+        <AssistantPage />
+      </AirQualityProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Open-Meteo service temporarily unavailable."
+      );
+    });
+
+    expect(
+      screen.getByRole("button", { name: "Retry" })
+    ).toBeInTheDocument();
+
+    const input = screen.getByLabelText("Ask SmogShield AI Assistant");
+    fireEvent.change(input, { target: { value: "What should I do?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("General air quality guidance.")
+      ).toBeInTheDocument();
+    });
+
+    const assistantCall = fetchMock.mock.calls[1];
+    const parsedBody = JSON.parse(String(assistantCall?.[1]?.body)) as {
+      context?: { airQuality?: unknown };
+    };
+    expect(parsedBody.context?.airQuality).toBeNull();
   });
 });
