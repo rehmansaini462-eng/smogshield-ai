@@ -230,8 +230,9 @@ describe("AirQualityDashboard", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const [refreshUrl, refreshInit] = fetchMock.mock.calls[1] ?? [];
-    expect(String(refreshUrl)).toContain("latitude=31.5497");
-    expect(String(refreshUrl)).toContain("longitude=74.3436");
+    expect(screen.getByText("Gurdaspur, Punjab, India")).toBeInTheDocument();
+    expect(String(refreshUrl)).toContain("latitude=32.03933");
+    expect(String(refreshUrl)).toContain("longitude=75.40318");
     expect(String(refreshUrl)).toContain("fresh=1");
     expect(refreshInit).toMatchObject({ cache: "no-store" });
   });

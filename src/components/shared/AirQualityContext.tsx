@@ -10,13 +10,14 @@ import {
 import type { AirQualityData, GeocodingLocation } from "@/types/air-quality";
 
 export const DEFAULT_LOCATION: GeocodingLocation = {
-  id: 1172451,
-  name: "Lahore",
+  id: 1270647,
+  name: "Gurdaspur",
   admin1: "Punjab",
-  country: "Pakistan",
-  countryCode: "PK",
-  latitude: 31.5497,
-  longitude: 74.3436,
+  country: "India",
+  countryCode: "IN",
+  latitude: 32.03933,
+  longitude: 75.40318,
+  timezone: "Asia/Kolkata",
 };
 
 export interface AirQualitySessionValue {

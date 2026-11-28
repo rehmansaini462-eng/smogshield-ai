@@ -168,9 +168,9 @@ describe("AssistantPage", () => {
         new Response(
           JSON.stringify({
             data: {
-              latitude: 31.55,
-              longitude: 74.34,
-              timezone: "Asia/Karachi",
+              latitude: 32.03933,
+              longitude: 75.40318,
+              timezone: "Asia/Kolkata",
               updatedAt: "2026-11-28T18:00",
               usAqi: 184,
               europeanAqi: 96,
@@ -200,7 +200,7 @@ describe("AssistantPage", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            reply: "Grounded reply for Lahore.",
+            reply: "Grounded reply for Gurdaspur.",
             model: "gemini-3.8-flash",
             timestamp: new Date().toISOString(),
           }),
@@ -215,7 +215,7 @@ describe("AssistantPage", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Lahore, Pakistan/)).toBeInTheDocument();
+      expect(screen.getByText(/Gurdaspur, India/)).toBeInTheDocument();
     });
 
     expect(screen.getByText(/US AQI: 184 \(Unhealthy\)/)).toBeInTheDocument();
@@ -227,17 +227,21 @@ describe("AssistantPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Grounded reply for Lahore.")).toBeInTheDocument();
+      expect(
+        screen.getByText("Grounded reply for Gurdaspur.")
+      ).toBeInTheDocument();
     });
 
     const assistantCall = fetchMock.mock.calls[1];
     const parsedBody = JSON.parse(String(assistantCall?.[1]?.body)) as {
       context?: {
-        location?: { name?: string };
+        location?: { name?: string; admin1?: string; country?: string };
         airQuality?: { usAqi?: number };
       };
     };
-    expect(parsedBody.context?.location?.name).toBe("Lahore");
+    expect(parsedBody.context?.location?.name).toBe("Gurdaspur");
+    expect(parsedBody.context?.location?.admin1).toBe("Punjab");
+    expect(parsedBody.context?.location?.country).toBe("India");
     expect(parsedBody.context?.airQuality?.usAqi).toBe(184);
   });
 });
