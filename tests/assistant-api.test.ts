@@ -17,7 +17,10 @@ import {
   MAX_MESSAGE_LENGTH,
 } from "@/lib/validation/assistant";
 import { buildAssistantSystemInstruction } from "@/lib/ai/system-instruction";
-import { POST as postAssistant } from "@/app/api/assistant/route";
+import {
+  POST as postAssistant,
+  MAX_BODY_BYTES,
+} from "@/app/api/assistant/route";
 
 describe("assistantRequestSchema", () => {
   it("rejects empty and whitespace-only messages", () => {
@@ -643,4 +646,214 @@ describe("POST /api/assistant", () => {
       { role: "user", parts: [{ text: "What is PM2.5?" }] },
     ]);
   });
+
+  describe("body size protection", () => {
+  it("rejects declared Content-Length header above 32 KiB with HTTP 413 PAYLOAD_TOO_LARGE", async () => {
+    const req = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      headers: {
+        "content-length": String(MAX_BODY_BYTES + 1),
+      },
+      body: JSON.stringify({ message: "Hello" }),
+    });
+
+    const res = await postAssistant(req);
+    const body = (await res.json()) as { error: { code: string; message: string } };
+
+    expect(res.status).toBe(413);
+    expect(body.error.code).toBe("PAYLOAD_TOO_LARGE");
+    expect(body.error.message).toContain("32768");
+    expect(mockGenerateContent).not.toHaveBeenCalled();
+  });
+
+  it("rejects oversized streamed body without Content-Length with HTTP 413 PAYLOAD_TOO_LARGE", async () => {
+    // Generate a streamed payload of 33 KiB
+    const chunk = new Uint8Array(1024).fill(32); // spaces
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let i = 0; i < 33; i++) {
+          controller.enqueue(chunk);
+        }
+        controller.close();
+      },
+    });
+
+    const req = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      body: stream,
+      duplex: "half",
+    });
+
+    const res = await postAssistant(req);
+    const body = (await res.json()) as { error: { code: string; message: string } };
+
+    expect(res.status).toBe(413);
+    expect(body.error.code).toBe("PAYLOAD_TOO_LARGE");
+    expect(mockGenerateContent).not.toHaveBeenCalled();
+  });
+
+  it("cancels early and does not read oversized streams to completion", async () => {
+    let pullCount = 0;
+    let cancelCalled = false;
+    let cancelReason: unknown = null;
+
+    // 5 chunks of 10 KiB each (total 50 KiB, exceeds 32 KiB on chunk 4)
+    const chunkSize = 10 * 1024;
+    const chunkData = new Uint8Array(chunkSize).fill(32);
+
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pullCount++;
+        controller.enqueue(chunkData);
+        if (pullCount >= 5) {
+          controller.close();
+        }
+      },
+      cancel(reason) {
+        cancelCalled = true;
+        cancelReason = reason;
+      },
+    });
+
+    const req = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      body: stream,
+      duplex: "half",
+    });
+
+    const res = await postAssistant(req);
+    const body = (await res.json()) as { error: { code: string } };
+
+    expect(res.status).toBe(413);
+    expect(body.error.code).toBe("PAYLOAD_TOO_LARGE");
+    expect(cancelCalled).toBe(true);
+    expect(cancelReason).toBe("Payload too large");
+    // Should stop as soon as it exceeds 32 KiB (chunk 4 = 40 KiB > 32 KiB), so chunk 5 should never be pulled
+    expect(pullCount).toBeLessThan(5);
+    expect(mockGenerateContent).not.toHaveBeenCalled();
+  });
+
+  it("accepts a body exactly at 32 KiB (32,768 bytes) and returns 200", async () => {
+    mockGenerateContent.mockResolvedValueOnce({
+      text: "Guidance on air quality.",
+    });
+
+    // Valid JSON with whitespace padding up to exactly 32,768 bytes
+    const baseJson = JSON.stringify({ message: "Is it safe outside?" });
+    const paddingLength = MAX_BODY_BYTES - Buffer.byteLength(baseJson, "utf-8");
+    expect(paddingLength).toBeGreaterThan(0);
+    const paddedBody = baseJson + " ".repeat(paddingLength);
+    expect(Buffer.byteLength(paddedBody, "utf-8")).toBe(32768);
+
+    const req = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      body: paddedBody,
+    });
+
+    const res = await postAssistant(req);
+    const body = (await res.json()) as { reply: string };
+
+    expect(res.status).toBe(200);
+    expect(body.reply).toBe("Guidance on air quality.");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns 400 INVALID_JSON for malformed JSON within 32 KiB limit without calling Gemini", async () => {
+    const malformedPayloads = [
+      "{ incomplete json",
+      "not-json-at-all",
+      "{ \"message\": ",
+      "",
+    ];
+
+    for (const raw of malformedPayloads) {
+      mockGenerateContent.mockClear();
+      const req = new NextRequest("http://localhost/api/assistant", {
+        method: "POST",
+        body: raw,
+      });
+
+      const res = await postAssistant(req);
+      const body = (await res.json()) as { error: { code: string; message: string } };
+
+      expect(res.status).toBe(400);
+      expect(body.error.code).toBe("INVALID_JSON");
+      expect(body.error.message).toBe("Request body must be valid JSON.");
+      expect(mockGenerateContent).not.toHaveBeenCalled();
+    }
+  });
+
+  it("returns 400 INVALID_JSON when body stream is absent or invalid UTF-8", async () => {
+    // Absent body
+    const reqNoBody = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+    });
+    const resNoBody = await postAssistant(reqNoBody);
+    const bodyNoBody = (await resNoBody.json()) as { error: { code: string } };
+    expect(resNoBody.status).toBe(400);
+    expect(bodyNoBody.error.code).toBe("INVALID_JSON");
+
+    // Invalid UTF-8 sequence
+    const invalidUtf8 = new Uint8Array([0xff, 0xfe, 0xfd]);
+    const reqInvalidUtf8 = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      body: invalidUtf8,
+    });
+    const resInvalidUtf8 = await postAssistant(reqInvalidUtf8);
+    const bodyInvalidUtf8 = (await resInvalidUtf8.json()) as { error: { code: string } };
+    expect(resInvalidUtf8.status).toBe(400);
+    expect(bodyInvalidUtf8.error.code).toBe("INVALID_JSON");
+
+    expect(mockGenerateContent).not.toHaveBeenCalled();
+  });
+
+  it("handles request cancellation (signal.aborted) cleanly with HTTP 499", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    const req = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      signal: controller.signal,
+      body: JSON.stringify({ message: "Hello" }),
+    });
+
+    const res = await postAssistant(req);
+    const body = (await res.json()) as { error: { code: string; message: string } };
+
+    expect(res.status).toBe(499);
+    expect(body.error.code).toBe("REQUEST_ABORTED");
+    expect(body.error.message).toBe("Request was cancelled by the client.");
+    expect(mockGenerateContent).not.toHaveBeenCalled();
+  });
+
+  it("handles aborted signal mid-stream cleanly and cancels reader", async () => {
+    const controller = new AbortController();
+    let cancelCalled = false;
+
+    const stream = new ReadableStream<Uint8Array>({
+      pull(streamController) {
+        controller.abort();
+        streamController.enqueue(new Uint8Array(100).fill(32));
+      },
+      cancel() {
+        cancelCalled = true;
+      },
+    });
+
+    const req = new NextRequest("http://localhost/api/assistant", {
+      method: "POST",
+      signal: controller.signal,
+      body: stream,
+      duplex: "half",
+    });
+
+    const res = await postAssistant(req);
+    const body = (await res.json()) as { error: { code: string } };
+
+    expect(res.status).toBe(499);
+    expect(body.error.code).toBe("REQUEST_ABORTED");
+    expect(cancelCalled).toBe(true);
+    expect(mockGenerateContent).not.toHaveBeenCalled();
+  });
+});
 });
