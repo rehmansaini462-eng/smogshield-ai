@@ -8,6 +8,7 @@ export function AppHeader() {
   const pathname = usePathname();
   const isDashboardActive = pathname === "/";
   const isAssistantActive = pathname === "/assistant";
+  const isToolsActive = pathname === "/tools" || pathname.startsWith("/tools/");
 
   return (
     <header className="sticky top-0 z-20 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur-md">
@@ -59,17 +60,18 @@ export function AppHeader() {
             <span>Assistant</span>
           </Link>
 
-          <span
-            aria-disabled="true"
-            title="Tools coming in a future milestone"
-            className="inline-flex cursor-not-allowed items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-1.5 text-sm font-medium text-slate-500"
+          <Link
+            href="/tools"
+            aria-current={isToolsActive ? "page" : undefined}
+            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400 ${
+              isToolsActive
+                ? "border-teal-500/30 bg-teal-500/10 text-teal-300"
+                : "border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:text-slate-100"
+            }`}
           >
             <Wrench className="h-4 w-4" aria-hidden="true" />
             <span>Tools</span>
-            <span className="hidden rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:inline">
-              Soon
-            </span>
-          </span>
+          </Link>
         </nav>
       </div>
     </header>
