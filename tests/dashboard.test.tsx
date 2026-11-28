@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AirQualityDashboard } from "@/components/dashboard/AirQualityDashboard";
-import { formatLocationHeading } from "@/components/dashboard/AqiHeroCard";
+import {
+  AqiHeroCard,
+  formatLocationHeading,
+} from "@/components/dashboard/AqiHeroCard";
+import { PollutantGrid } from "@/components/dashboard/PollutantGrid";
+import { classifyUsAqi } from "@/lib/air-quality/aqi";
+import type { PollutantReading } from "@/types/air-quality";
 
 function createAirQualityPayload(overrides?: {
   usAqi?: number | null;
@@ -432,5 +438,111 @@ describe("AirQualityDashboard", () => {
         longitude: 103.82,
       })
     ).toBe("Singapore");
+  });
+
+  it("renders Unavailable states for null US AQI, null European AQI, and missing observation timestamp", () => {
+    const baseData = createAirQualityPayload().data;
+
+    render(
+      <AqiHeroCard
+        location={{
+          id: 1270647,
+          name: "Gurdaspur",
+          admin1: "Punjab",
+          country: "India",
+          countryCode: "IN",
+          latitude: 32.03933,
+          longitude: 75.40318,
+        }}
+        isDefaultLocation={true}
+        data={{
+          ...baseData,
+          usAqi: null,
+          europeanAqi: null,
+          updatedAt: null,
+          category: classifyUsAqi(null),
+          pollutants: baseData.pollutants as PollutantReading[],
+          source: "Open-Meteo",
+        }}
+        lastFetchedAt={null}
+        isRefreshing={false}
+        onRefresh={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId("us-aqi-value")).toHaveTextContent(
+      "Unavailable"
+    );
+    expect(screen.queryByText(/\(N\/A\)/)).not.toBeInTheDocument();
+    expect(screen.getByText(/European AQI:/)).toHaveTextContent(
+      "European AQI: Unavailable"
+    );
+    expect(
+      screen.getByText("Observation time unavailable")
+    ).toBeInTheDocument();
+  });
+
+  it("renders Unavailable for all seven pollutants when all values are null", () => {
+    const nullPollutants = createAirQualityPayload().data.pollutants.map(
+      (pollutant) => ({
+        ...pollutant,
+        value: null,
+      })
+    ) as PollutantReading[];
+
+    const { container } = render(<PollutantGrid pollutants={nullPollutants} />);
+
+    expect(screen.getAllByText("Unavailable")).toHaveLength(7);
+    expect(container.textContent).not.toContain("NaN");
+  });
+
+  it("formats integer and decimal pollutant values with intended precision", () => {
+    const pollutants = createAirQualityPayload().data
+      .pollutants as PollutantReading[];
+
+    render(<PollutantGrid pollutants={pollutants} />);
+
+    expect(screen.getByText("540")).toBeInTheDocument();
+    expect(screen.getByText("82.4")).toBeInTheDocument();
+    expect(screen.getByText("1.2")).toBeInTheDocument();
+    expect(screen.getByText("Index")).toBeInTheDocument();
+  });
+
+  it("preserves previously valid AQI data when manual refresh returns HTTP 502", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(createAirQualityPayload({ usAqi: 165 })), {
+          status: 200,
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: "AIR_QUALITY_UPSTREAM_ERROR",
+              message: "The air quality service returned an unexpected response.",
+            },
+          }),
+          { status: 502 }
+        )
+      );
+
+    render(<AirQualityDashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("us-aqi-value")).toHaveTextContent("165");
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh air quality data" })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "The air quality service returned an unexpected response."
+      );
+    });
+
+    expect(screen.getByTestId("us-aqi-value")).toHaveTextContent("165");
   });
 });
