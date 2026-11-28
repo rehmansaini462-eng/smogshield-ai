@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Search, MapPin, Loader2, X } from "lucide-react";
 import type { GeocodingLocation } from "@/types/air-quality";
 
@@ -8,6 +8,15 @@ interface LocationSearchProps {
   selectedLocation: GeocodingLocation;
   isDefaultLocation: boolean;
   onSelectLocation: (location: GeocodingLocation) => void;
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error as { name?: unknown }).name === "AbortError"
+  );
 }
 
 export function LocationSearch({
@@ -21,16 +30,35 @@ export function LocationSearch({
   const [hasSearched, setHasSearched] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const activeRequestIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+    };
+  }, []);
+
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = query.trim();
 
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+
     if (trimmed.length < 2) {
+      activeRequestIdRef.current += 1;
+      setIsSearching(false);
       setSearchError("Enter at least 2 characters to search for a city.");
       setResults([]);
       setHasSearched(false);
       return;
     }
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const requestId = ++activeRequestIdRef.current;
 
     setIsSearching(true);
     setSearchError(null);
@@ -38,12 +66,20 @@ export function LocationSearch({
 
     try {
       const response = await fetch(
-        `/api/geocoding?name=${encodeURIComponent(trimmed)}`
+        `/api/geocoding?name=${encodeURIComponent(trimmed)}`,
+        { signal: controller.signal }
       );
       const payload = (await response.json()) as {
         results?: GeocodingLocation[];
         error?: { message?: string };
       };
+
+      if (
+        controller.signal.aborted ||
+        requestId !== activeRequestIdRef.current
+      ) {
+        return;
+      }
 
       if (!response.ok) {
         setSearchError(
@@ -55,15 +91,31 @@ export function LocationSearch({
 
       setResults(payload.results ?? []);
       setHasSearched(true);
-    } catch {
+    } catch (error) {
+      if (
+        isAbortError(error) ||
+        controller.signal.aborted ||
+        requestId !== activeRequestIdRef.current
+      ) {
+        return;
+      }
       setSearchError("Network error while searching for cities.");
       setResults([]);
     } finally {
-      setIsSearching(false);
+      if (
+        !controller.signal.aborted &&
+        requestId === activeRequestIdRef.current
+      ) {
+        setIsSearching(false);
+      }
     }
   }
 
   function handleSelect(location: GeocodingLocation) {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    activeRequestIdRef.current += 1;
+    setIsSearching(false);
     onSelectLocation(location);
     setResults([]);
     setHasSearched(false);
@@ -71,6 +123,10 @@ export function LocationSearch({
   }
 
   function handleClear() {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    activeRequestIdRef.current += 1;
+    setIsSearching(false);
     setQuery("");
     setResults([]);
     setHasSearched(false);
