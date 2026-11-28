@@ -354,4 +354,107 @@ describe("POST /api/assistant", () => {
     warnSpy.mockRestore();
     errorSpy.mockRestore();
   });
+
+  it("handles repeated identical prompts independently without caching", async () => {
+    mockGenerateContent
+      .mockResolvedValueOnce({ text: "First fresh Gemini reply." })
+      .mockResolvedValueOnce({ text: "Second fresh Gemini reply." });
+
+    const payload = {
+      message: "Is it safe to walk outdoors right now?",
+      history: [{ role: "user", content: "Hi" }],
+    };
+
+    const res1 = await postAssistant(
+      new NextRequest("http://localhost/api/assistant", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      })
+    );
+    const body1 = (await res1.json()) as {
+      reply: string;
+      model: string;
+      timestamp: string;
+    };
+
+    const res2 = await postAssistant(
+      new NextRequest("http://localhost/api/assistant", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      })
+    );
+    const body2 = (await res2.json()) as {
+      reply: string;
+      model: string;
+      timestamp: string;
+    };
+
+    expect(res1.status).toBe(200);
+    expect(res2.status).toBe(200);
+    expect(res1.headers.get("Cache-Control")).toBe("no-store");
+    expect(res2.headers.get("Cache-Control")).toBe("no-store");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+    expect(body1.reply).toBe("First fresh Gemini reply.");
+    expect(body2.reply).toBe("Second fresh Gemini reply.");
+    expect(body1.model).toBe("gemini-3.8-flash");
+    expect(body2.model).toBe("gemini-3.8-flash");
+  });
+
+  it("returns 504 AI_TIMEOUT on Gemini timeout without static fallback", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const timeoutError = Object.assign(new Error("The operation timed out."), {
+      name: "TimeoutError",
+    });
+    mockGenerateContent.mockRejectedValueOnce(timeoutError);
+
+    const res = await postAssistant(
+      new NextRequest("http://localhost/api/assistant", {
+        method: "POST",
+        body: JSON.stringify({ message: "What is the air quality?" }),
+      })
+    );
+    const body = (await res.json()) as {
+      reply?: string;
+      error?: { code: string; message: string };
+    };
+
+    expect(res.status).toBe(504);
+    expect(body.reply).toBeUndefined();
+    expect(body.error?.code).toBe("AI_TIMEOUT");
+    expect(body.error?.message).toBe(
+      "The AI assistant took too long to respond. Please try again."
+    );
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+    errorSpy.mockRestore();
+  });
+
+  it("returns 502 AI_EMPTY_RESPONSE when Gemini returns empty or whitespace-only text", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockGenerateContent
+      .mockResolvedValueOnce({ text: "   " })
+      .mockResolvedValueOnce({ text: undefined });
+
+    for (let i = 0; i < 2; i++) {
+      const res = await postAssistant(
+        new NextRequest("http://localhost/api/assistant", {
+          method: "POST",
+          body: JSON.stringify({ message: "Should I open windows?" }),
+        })
+      );
+      const body = (await res.json()) as {
+        reply?: string;
+        error?: { code: string; message: string };
+      };
+
+      expect(res.status).toBe(502);
+      expect(body.reply).toBeUndefined();
+      expect(body.error?.code).toBe("AI_EMPTY_RESPONSE");
+      expect(body.error?.message).toBe(
+        "The AI assistant returned an empty response. Please try again."
+      );
+    }
+
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+    errorSpy.mockRestore();
+  });
 });
