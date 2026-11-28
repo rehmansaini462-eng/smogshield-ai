@@ -165,4 +165,247 @@ describe("API routes", () => {
       expect.objectContaining({ cache: "no-store" })
     );
   });
+
+  it("GET /api/geocoding returns 200 with empty array when upstream returns results: []", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ results: [] }), { status: 200 })
+    );
+
+    const req = new NextRequest(
+      "http://localhost/api/geocoding?name=NoSuchCityXYZ"
+    );
+    const res = await getGeocoding(req);
+    const body = (await res.json()) as { results: unknown[] };
+
+    expect(res.status).toBe(200);
+    expect(body.results).toEqual([]);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("GET /api/geocoding returns 502 GEOCODING_INVALID_JSON on malformed upstream JSON", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("{invalid-json", { status: 200 })
+    );
+
+    const req = new NextRequest("http://localhost/api/geocoding?name=Lahore");
+    const res = await getGeocoding(req);
+    const body = (await res.json()) as {
+      results?: unknown;
+      error: { code: string };
+    };
+
+    expect(res.status).toBe(502);
+    expect(body.results).toBeUndefined();
+    expect(body.error.code).toBe("GEOCODING_INVALID_JSON");
+  });
+
+  it("GET /api/geocoding returns 502 GEOCODING_MALFORMED_RESPONSE on invalid schema", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ results: "invalid-not-array" }), {
+        status: 200,
+      })
+    );
+
+    const req = new NextRequest("http://localhost/api/geocoding?name=Lahore");
+    const res = await getGeocoding(req);
+    const body = (await res.json()) as {
+      results?: unknown;
+      error: { code: string };
+    };
+
+    expect(res.status).toBe(502);
+    expect(body.results).toBeUndefined();
+    expect(body.error.code).toBe("GEOCODING_MALFORMED_RESPONSE");
+  });
+
+  it("GET /api/geocoding returns 504 GEOCODING_TIMEOUT on upstream TimeoutError", async () => {
+    const timeoutErr = Object.assign(new Error("Timed out"), {
+      name: "TimeoutError",
+    });
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(timeoutErr);
+
+    const req = new NextRequest("http://localhost/api/geocoding?name=Lahore");
+    const res = await getGeocoding(req);
+    const body = (await res.json()) as { error: { code: string } };
+
+    expect(res.status).toBe(504);
+    expect(body.error.code).toBe("GEOCODING_TIMEOUT");
+  });
+
+  it("GET /api/geocoding returns 502 GEOCODING_UNREACHABLE on network TypeError", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(
+      new TypeError("Failed to fetch")
+    );
+
+    const req = new NextRequest("http://localhost/api/geocoding?name=Lahore");
+    const res = await getGeocoding(req);
+    const body = (await res.json()) as { error: { code: string } };
+
+    expect(res.status).toBe(502);
+    expect(body.error.code).toBe("GEOCODING_UNREACHABLE");
+  });
+
+  it("GET /api/geocoding returns 502 GEOCODING_UPSTREAM_ERROR on non-success HTTP status", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("Service Unavailable", { status: 503 })
+    );
+
+    const req = new NextRequest("http://localhost/api/geocoding?name=Lahore");
+    const res = await getGeocoding(req);
+    const body = (await res.json()) as { error: { code: string } };
+
+    expect(res.status).toBe(502);
+    expect(body.error.code).toBe("GEOCODING_UPSTREAM_ERROR");
+  });
+
+  it("GET /api/air-quality returns 502 CURRENT_DATA_UNAVAILABLE when current block is missing", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          latitude: 32.04,
+          longitude: 75.4,
+          timezone: "Asia/Kolkata",
+        }),
+        { status: 200 }
+      )
+    );
+
+    const req = new NextRequest(
+      "http://localhost/api/air-quality?latitude=32.04&longitude=75.4"
+    );
+    const res = await getAirQuality(req);
+    const body = (await res.json()) as {
+      data?: unknown;
+      error: { code: string };
+    };
+
+    expect(res.status).toBe(502);
+    expect(body.data).toBeUndefined();
+    expect(body.error.code).toBe("CURRENT_DATA_UNAVAILABLE");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("GET /api/air-quality returns 502 AIR_QUALITY_INVALID_JSON on malformed upstream JSON", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("{not-json", { status: 200 })
+    );
+
+    const req = new NextRequest(
+      "http://localhost/api/air-quality?latitude=32.04&longitude=75.4"
+    );
+    const res = await getAirQuality(req);
+    const body = (await res.json()) as {
+      data?: unknown;
+      error: { code: string };
+    };
+
+    expect(res.status).toBe(502);
+    expect(body.data).toBeUndefined();
+    expect(body.error.code).toBe("AIR_QUALITY_INVALID_JSON");
+  });
+
+  it("GET /api/air-quality returns 502 AIR_QUALITY_MALFORMED_RESPONSE on invalid schema", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          latitude: 32.04,
+          longitude: 75.4,
+          current: { us_aqi: "not-a-number" },
+        }),
+        { status: 200 }
+      )
+    );
+
+    const req = new NextRequest(
+      "http://localhost/api/air-quality?latitude=32.04&longitude=75.4"
+    );
+    const res = await getAirQuality(req);
+    const body = (await res.json()) as {
+      data?: unknown;
+      error: { code: string };
+    };
+
+    expect(res.status).toBe(502);
+    expect(body.data).toBeUndefined();
+    expect(body.error.code).toBe("AIR_QUALITY_MALFORMED_RESPONSE");
+  });
+
+  it("GET /api/air-quality returns 504 AIR_QUALITY_TIMEOUT on upstream TimeoutError", async () => {
+    const timeoutErr = Object.assign(new Error("Timed out"), {
+      name: "TimeoutError",
+    });
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(timeoutErr);
+
+    const req = new NextRequest(
+      "http://localhost/api/air-quality?latitude=32.04&longitude=75.4"
+    );
+    const res = await getAirQuality(req);
+    const body = (await res.json()) as {
+      data?: unknown;
+      error: { code: string };
+    };
+
+    expect(res.status).toBe(504);
+    expect(body.data).toBeUndefined();
+    expect(body.error.code).toBe("AIR_QUALITY_TIMEOUT");
+  });
+
+  it("GET /api/air-quality returns 502 AIR_QUALITY_UNREACHABLE on network TypeError", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(
+      new TypeError("Failed to fetch")
+    );
+
+    const req = new NextRequest(
+      "http://localhost/api/air-quality?latitude=32.04&longitude=75.4"
+    );
+    const res = await getAirQuality(req);
+    const body = (await res.json()) as {
+      data?: unknown;
+      error: { code: string };
+    };
+
+    expect(res.status).toBe(502);
+    expect(body.data).toBeUndefined();
+    expect(body.error.code).toBe("AIR_QUALITY_UNREACHABLE");
+  });
+
+  it("GET /api/air-quality applies default timezone and units when optional timezone and current_units are omitted", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          latitude: 32.04,
+          longitude: 75.4,
+          current: {
+            us_aqi: 75,
+            pm2_5: 22.5,
+          },
+        }),
+        { status: 200 }
+      )
+    );
+
+    const req = new NextRequest(
+      "http://localhost/api/air-quality?latitude=32.04&longitude=75.4"
+    );
+    const res = await getAirQuality(req);
+    const body = (await res.json()) as {
+      data: {
+        timezone: string;
+        updatedAt: string | null;
+        usAqi: number | null;
+        pollutants: Array<{ key: string; unit: string; value: number | null }>;
+      };
+    };
+
+    expect(res.status).toBe(200);
+    expect(body.data.timezone).toBe("UTC");
+    expect(body.data.updatedAt).toBeNull();
+    expect(body.data.usAqi).toBe(75);
+    expect(
+      body.data.pollutants.find((p) => p.key === "pm2_5")?.unit
+    ).toBe("μg/m³");
+    expect(
+      body.data.pollutants.find((p) => p.key === "uv_index")?.unit
+    ).toBe("Index");
+  });
 });
