@@ -7,6 +7,8 @@ vi.mock("next/navigation", () => ({
 
 import AssistantPage from "@/app/assistant/page";
 import { AirQualityProvider } from "@/components/shared/AirQualityContext";
+import { AirQualityDashboard } from "@/components/dashboard/AirQualityDashboard";
+import { AssistantChat } from "@/components/assistant/AssistantChat";
 import { ChatMessage } from "@/components/assistant/ChatMessage";
 
 describe("AssistantPage", () => {
@@ -382,5 +384,136 @@ describe("AssistantPage", () => {
       expect(screen.getByText("Context-ready response.")).toBeInTheDocument();
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("synchronizes Assistant context when user switches city on Dashboard without sending old city data", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: {
+              latitude: 32.03933,
+              longitude: 75.40318,
+              timezone: "Asia/Kolkata",
+              updatedAt: "2026-11-28T18:00",
+              usAqi: 165,
+              europeanAqi: 88,
+              category: {
+                id: "unhealthy",
+                label: "Unhealthy",
+                rangeLabel: "151–200",
+                description: "Unhealthy air quality.",
+                healthGuidance: "Limit outdoor exertion.",
+              },
+              pollutants: [],
+              source: "Open-Meteo",
+            },
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                id: 1273294,
+                name: "Delhi",
+                latitude: 28.65,
+                longitude: 77.23,
+                country: "India",
+                countryCode: "IN",
+                admin1: "Delhi",
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: {
+              latitude: 28.65,
+              longitude: 77.23,
+              timezone: "Asia/Kolkata",
+              updatedAt: "2026-11-28T19:00",
+              usAqi: 210,
+              europeanAqi: 112,
+              category: {
+                id: "very-unhealthy",
+                label: "Very Unhealthy",
+                rangeLabel: "201–300",
+                description: "Health alert.",
+                healthGuidance: "Avoid outdoor activity.",
+              },
+              pollutants: [],
+              source: "Open-Meteo",
+            },
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            reply: "Delhi AQI is 210 (Very Unhealthy).",
+            model: "gemini-3.8-flash",
+            timestamp: new Date().toISOString(),
+          }),
+          { status: 200 }
+        )
+      );
+
+    render(
+      <AirQualityProvider>
+        <AirQualityDashboard />
+        <AssistantChat />
+      </AirQualityProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("us-aqi-value")).toHaveTextContent("165");
+    });
+
+    const searchInput = screen.getByLabelText("Search city name");
+    fireEvent.change(searchInput, { target: { value: "Delhi" } });
+    fireEvent.submit(searchInput.closest("form")!);
+
+    await waitFor(() => {
+      expect(screen.getByText("Delhi")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Delhi/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("us-aqi-value")).toHaveTextContent("210");
+    });
+
+    expect(
+      screen.getByLabelText("Air quality context").textContent
+    ).toContain("US AQI: 210 (Very Unhealthy)");
+
+    const chatInput = screen.getByLabelText("Ask SmogShield AI Assistant");
+    fireEvent.change(chatInput, { target: { value: "Is it safe outside?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Delhi AQI is 210 (Very Unhealthy).")
+      ).toBeInTheDocument();
+    });
+
+    const assistantCall = fetchMock.mock.calls[3];
+    const parsedBody = JSON.parse(String(assistantCall?.[1]?.body)) as {
+      context?: {
+        location?: { name?: string; country?: string };
+        airQuality?: { usAqi?: number };
+      };
+    };
+    expect(parsedBody.context?.location?.name).toBe("Delhi");
+    expect(parsedBody.context?.location?.country).toBe("India");
+    expect(parsedBody.context?.airQuality?.usAqi).toBe(210);
   });
 });

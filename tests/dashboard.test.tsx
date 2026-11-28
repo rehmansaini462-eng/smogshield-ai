@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AirQualityDashboard } from "@/components/dashboard/AirQualityDashboard";
+import { AirQualityProvider } from "@/components/shared/AirQualityContext";
 import {
   AqiHeroCard,
   formatLocationHeading,
@@ -544,5 +545,154 @@ describe("AirQualityDashboard", () => {
     });
 
     expect(screen.getByTestId("us-aqi-value")).toHaveTextContent("165");
+  });
+
+  it("aborts pending City A request on rapid switch to City B and ignores late City A response", async () => {
+    let resolveCityA: ((value: Response) => void) | undefined;
+    let cityASignal: AbortSignal | undefined;
+
+    const cityAPromise = new Promise<Response>((resolve) => {
+      resolveCityA = resolve;
+    });
+
+    vi.spyOn(globalThis, "fetch")
+      .mockImplementationOnce((_url, init) => {
+        cityASignal = init?.signal as AbortSignal | undefined;
+        return cityAPromise;
+      })
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                id: 2643743,
+                name: "London",
+                latitude: 51.51,
+                longitude: -0.13,
+                country: "United Kingdom",
+                countryCode: "GB",
+                admin1: "England",
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(createAirQualityPayload({ usAqi: 28 })), {
+          status: 200,
+        })
+      );
+
+    render(
+      <AirQualityProvider>
+        <AirQualityDashboard />
+      </AirQualityProvider>
+    );
+
+    expect(cityASignal?.aborted).toBe(false);
+
+    const input = screen.getByLabelText("Search city name");
+    fireEvent.change(input, { target: { value: "London" } });
+    fireEvent.submit(input.closest("form")!);
+
+    await waitFor(() => {
+      expect(screen.getByText("London")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /London/i }));
+
+    expect(cityASignal?.aborted).toBe(true);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("us-aqi-value")).toHaveTextContent("28");
+    });
+
+    expect(
+      screen.getByRole("heading", { name: "London, England, United Kingdom" })
+    ).toBeInTheDocument();
+
+    // Attempt to resolve stale City A request after City B has already loaded
+    resolveCityA?.(
+      new Response(JSON.stringify(createAirQualityPayload({ usAqi: 190 })), {
+        status: 200,
+      })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("us-aqi-value")).toHaveTextContent("28");
+    });
+    expect(
+      screen.getByRole("heading", { name: "London, England, United Kingdom" })
+    ).toBeInTheDocument();
+  });
+
+  it("clears City A data when switching to City B fails with HTTP 502", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(createAirQualityPayload({ usAqi: 165 })), {
+          status: 200,
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                id: 2643743,
+                name: "London",
+                latitude: 51.51,
+                longitude: -0.13,
+                country: "United Kingdom",
+                countryCode: "GB",
+                admin1: "England",
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: "AIR_QUALITY_UPSTREAM_ERROR",
+              message: "The air quality service returned an unexpected response.",
+            },
+          }),
+          { status: 502 }
+        )
+      );
+
+    render(
+      <AirQualityProvider>
+        <AirQualityDashboard />
+      </AirQualityProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("us-aqi-value")).toHaveTextContent("165");
+    });
+
+    const input = screen.getByLabelText("Search city name");
+    fireEvent.change(input, { target: { value: "London" } });
+    fireEvent.submit(input.closest("form")!);
+
+    await waitFor(() => {
+      expect(screen.getByText("London")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /London/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Air quality data unavailable"
+      );
+    });
+
+    expect(
+      screen.getByText("London, England, United Kingdom")
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("us-aqi-value")).not.toBeInTheDocument();
   });
 });
