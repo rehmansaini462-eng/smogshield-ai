@@ -68,6 +68,26 @@ const CATEGORY_STYLES: Record<
   },
 };
 
+export function formatLocationHeading(location: GeocodingLocation): string {
+  const parts = [location.name, location.admin1, location.country];
+  const uniqueParts: string[] = [];
+
+  for (const rawPart of parts) {
+    const trimmed = rawPart?.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const alreadyIncluded = uniqueParts.some(
+      (existing) => existing.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (!alreadyIncluded) {
+      uniqueParts.push(trimmed);
+    }
+  }
+
+  return uniqueParts.join(", ");
+}
+
 function computeBarPercent(usAqi: number | null, categoryId: AqiCategoryId) {
   if (usAqi === null || categoryId === "unavailable") {
     return 0;
@@ -99,8 +119,7 @@ export function AqiHeroCard({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold tracking-tight text-slate-50 sm:text-2xl">
-              {location.name}
-              {location.country ? `, ${location.country}` : ""}
+              {formatLocationHeading(location)}
             </h1>
             {isDefaultLocation ? (
               <span className="rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-xs font-medium text-slate-300">

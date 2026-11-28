@@ -6,15 +6,20 @@ import { MAX_MESSAGE_LENGTH } from "@/lib/validation/assistant";
 
 interface ChatInputProps {
   isSending: boolean;
+  isContextLoading?: boolean;
   onSend: (message: string) => void;
 }
 
-export function ChatInput({ isSending, onSend }: ChatInputProps) {
+export function ChatInput({
+  isSending,
+  isContextLoading = false,
+  onSend,
+}: ChatInputProps) {
   const [value, setValue] = useState("");
 
   function submitMessage() {
     const trimmed = value.trim();
-    if (!trimmed || isSending) {
+    if (!trimmed || isSending || isContextLoading) {
       return;
     }
     onSend(trimmed);
@@ -34,7 +39,7 @@ export function ChatInput({ isSending, onSend }: ChatInputProps) {
   }
 
   const trimmedLength = value.trim().length;
-  const isDisabled = isSending || trimmedLength === 0;
+  const isDisabled = isSending || isContextLoading || trimmedLength === 0;
 
   return (
     <form
@@ -70,8 +75,14 @@ export function ChatInput({ isSending, onSend }: ChatInputProps) {
           <span className="hidden sm:inline">Send</span>
         </button>
       </div>
-      <div className="flex items-center justify-between text-[11px] text-slate-500">
-        <span>Press Enter to send · Shift+Enter for new line</span>
+      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+        {isContextLoading ? (
+          <span role="status" aria-live="polite" className="text-teal-400">
+            Loading air-quality context before sending...
+          </span>
+        ) : (
+          <span>Press Enter to send · Shift+Enter for new line</span>
+        )}
         <span>
           {value.length}/{MAX_MESSAGE_LENGTH}
         </span>

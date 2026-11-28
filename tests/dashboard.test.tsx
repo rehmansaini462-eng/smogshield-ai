@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AirQualityDashboard } from "@/components/dashboard/AirQualityDashboard";
+import { formatLocationHeading } from "@/components/dashboard/AqiHeroCard";
 
 function createAirQualityPayload(overrides?: {
   usAqi?: number | null;
@@ -230,7 +231,9 @@ describe("AirQualityDashboard", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const [refreshUrl, refreshInit] = fetchMock.mock.calls[1] ?? [];
-    expect(screen.getByText("Gurdaspur, Punjab, India")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Gurdaspur, Punjab, India" })
+    ).toBeInTheDocument();
     expect(String(refreshUrl)).toContain("latitude=32.03933");
     expect(String(refreshUrl)).toContain("longitude=75.40318");
     expect(String(refreshUrl)).toContain("fresh=1");
@@ -380,5 +383,54 @@ describe("AirQualityDashboard", () => {
     expect(lastUrl).toContain("latitude=51.51");
     expect(lastUrl).toContain("longitude=-0.13");
     expect(lastUrl).toContain("fresh=1");
+  });
+
+  it("formats AqiHeroCard location heading cleanly without duplicate city/state/country names", () => {
+    expect(
+      formatLocationHeading({
+        id: 1,
+        name: "Gurdaspur",
+        admin1: "Punjab",
+        country: "India",
+        countryCode: "IN",
+        latitude: 32.04,
+        longitude: 75.4,
+      })
+    ).toBe("Gurdaspur, Punjab, India");
+
+    expect(
+      formatLocationHeading({
+        id: 2,
+        name: "Delhi",
+        admin1: "Delhi",
+        country: "India",
+        countryCode: "IN",
+        latitude: 28.65,
+        longitude: 77.23,
+      })
+    ).toBe("Delhi, India");
+
+    expect(
+      formatLocationHeading({
+        id: 3,
+        name: "Paris",
+        country: "France",
+        countryCode: "FR",
+        latitude: 48.85,
+        longitude: 2.35,
+      })
+    ).toBe("Paris, France");
+
+    expect(
+      formatLocationHeading({
+        id: 4,
+        name: "Singapore",
+        admin1: "Singapore",
+        country: "Singapore",
+        countryCode: "SG",
+        latitude: 1.35,
+        longitude: 103.82,
+      })
+    ).toBe("Singapore");
   });
 });

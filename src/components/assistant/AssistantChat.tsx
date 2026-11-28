@@ -71,7 +71,7 @@ export function AssistantChat() {
 
   async function sendMessage(text: string, options?: { isRetry?: boolean }) {
     const trimmed = text.trim();
-    if (!trimmed || isSending) {
+    if (!trimmed || isSending || isContextLoading) {
       return;
     }
 
@@ -233,7 +233,11 @@ export function AssistantChat() {
             </span>
           </div>
         ) : isContextLoading && activeLocation ? (
-          <div className="flex flex-wrap items-center gap-2 text-slate-400">
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center gap-2 text-slate-400"
+          >
             <Wind className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
             <span>
               Loading current air-quality estimates for {activeLocation.name}
@@ -313,7 +317,7 @@ export function AssistantChat() {
                 </p>
               </div>
               <SuggestedQuestions
-                disabled={isSending}
+                disabled={isSending || isContextLoading}
                 onSelect={(question) => void sendMessage(question)}
               />
             </div>
@@ -330,6 +334,7 @@ export function AssistantChat() {
 
         <ChatInput
           isSending={isSending}
+          isContextLoading={isContextLoading}
           onSend={(text) => void sendMessage(text)}
         />
       </section>

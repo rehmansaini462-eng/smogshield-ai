@@ -307,4 +307,80 @@ describe("AssistantPage", () => {
     };
     expect(parsedBody.context?.airQuality).toBeNull();
   });
+
+  it("disables Send and Enter submission while air-quality context is loading, then re-enables on completion", async () => {
+    let resolveContext: ((value: Response) => void) | undefined;
+    const contextPromise = new Promise<Response>((resolve) => {
+      resolveContext = resolve;
+    });
+
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockReturnValueOnce(contextPromise)
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            reply: "Context-ready response.",
+            model: "gemini-3.8-flash",
+            timestamp: new Date().toISOString(),
+          }),
+          { status: 200 }
+        )
+      );
+
+    render(
+      <AirQualityProvider>
+        <AssistantPage />
+      </AirQualityProvider>
+    );
+
+    expect(
+      screen.getByText("Loading air-quality context before sending...")
+    ).toBeInTheDocument();
+
+    const input = screen.getByLabelText("Ask SmogShield AI Assistant");
+    const sendBtn = screen.getByRole("button", { name: "Send message" });
+
+    fireEvent.change(input, { target: { value: "Can I go for a walk?" } });
+    expect(sendBtn).toBeDisabled();
+
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    resolveContext?.(
+      new Response(
+        JSON.stringify({
+          data: {
+            latitude: 32.03933,
+            longitude: 75.40318,
+            timezone: "Asia/Kolkata",
+            updatedAt: "2026-11-28T18:00",
+            usAqi: 90,
+            europeanAqi: 55,
+            category: {
+              id: "moderate",
+              label: "Moderate",
+              rangeLabel: "51–100",
+              description: "Moderate air quality.",
+              healthGuidance: "Monitor symptoms.",
+            },
+            pollutants: [],
+            source: "Open-Meteo",
+          },
+        }),
+        { status: 200 }
+      )
+    );
+
+    await waitFor(() => {
+      expect(sendBtn).not.toBeDisabled();
+    });
+
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+
+    await waitFor(() => {
+      expect(screen.getByText("Context-ready response.")).toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });
