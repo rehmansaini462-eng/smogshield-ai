@@ -17,9 +17,9 @@ export function SuggestedQuestions({
   onSelect,
 }: SuggestedQuestionsProps) {
   return (
-    <section aria-label="Suggested questions" className="space-y-2">
-      <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
-        <Sparkles className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
+    <section aria-label="Suggested questions" className="space-y-2.5">
+      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
+        <Sparkles className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
         <span>Suggested questions</span>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -29,7 +29,7 @@ export function SuggestedQuestions({
             type="button"
             disabled={disabled}
             onClick={() => onSelect(question)}
-            className="rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-1.5 text-left text-xs text-slate-300 transition-colors hover:border-teal-500/40 hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400"
+            className="rounded-xl border border-white/[0.08] bg-[#0b1120]/80 px-3.5 py-2 text-left text-xs text-slate-300 transition-all duration-200 hover:border-cyan-500/40 hover:bg-slate-800/80 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             {question}
           </button>

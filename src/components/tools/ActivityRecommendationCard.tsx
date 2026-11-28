@@ -8,23 +8,26 @@ const SUITABILITY_STYLES = {
     icon: CheckCircle,
     iconClass: "text-emerald-400",
     borderClass: "border-emerald-500/30",
-    bgClass: "bg-emerald-500/5",
+    bgClass: "bg-emerald-500/10",
+    glowClass: "shadow-[0_8px_32px_rgba(16,185,129,0.08)]",
     headingClass: "text-emerald-300",
     label: "Lower-Exposure Window Found",
   },
   "moderate-caution": {
     icon: AlertTriangle,
-    iconClass: "text-yellow-400",
-    borderClass: "border-yellow-500/30",
-    bgClass: "bg-yellow-500/5",
-    headingClass: "text-yellow-300",
+    iconClass: "text-amber-400",
+    borderClass: "border-amber-500/30",
+    bgClass: "bg-amber-500/10",
+    glowClass: "shadow-[0_8px_32px_rgba(245,158,11,0.08)]",
+    headingClass: "text-amber-300",
     label: "Best Available Window — Moderate Caution",
   },
   "no-suitable-window": {
     icon: XCircle,
     iconClass: "text-rose-400",
     borderClass: "border-rose-500/30",
-    bgClass: "bg-rose-500/5",
+    bgClass: "bg-rose-500/10",
+    glowClass: "shadow-[0_8px_32px_rgba(244,63,94,0.08)]",
     headingClass: "text-rose-300",
     label: "No Suitable Window Found",
   },
@@ -55,31 +58,32 @@ export function ActivityRecommendationCard({
   return (
     <div
       role="region"
-      className={`rounded-xl border p-4 sm:p-5 ${style.borderClass} ${style.bgClass}`}
+      className={`rounded-2xl border p-5 sm:p-6 backdrop-blur-xl ${style.borderClass} ${style.bgClass} ${style.glowClass}`}
       aria-label="Activity window recommendation"
     >
       {/* Header */}
-      <div className="flex items-start gap-3">
-        <Icon
-          className={`mt-0.5 h-5 w-5 shrink-0 ${style.iconClass}`}
-          aria-hidden="true"
-        />
+      <div className="flex items-start gap-3.5">
+        <div className={`mt-0.5 rounded-xl border border-white/[0.08] bg-slate-950/60 p-2 shadow-inner ${style.iconClass}`}>
+          <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+        </div>
         <div className="flex-1">
-          <h2 className={`text-sm font-semibold ${style.headingClass}`}>
+          <h2 className={`text-base font-semibold tracking-tight ${style.headingClass}`}>
             {style.label}
           </h2>
-          <p className="mt-1 text-sm text-slate-300">{recommendation.summary}</p>
+          <p className="mt-1 text-sm leading-relaxed text-slate-200">
+            {recommendation.summary}
+          </p>
         </div>
       </div>
 
-      {/* Window detail */}
+      {/* Window detail tiles */}
       {recommendation.recommendedWindow ? (
-        <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-lg border border-slate-700/60 bg-slate-800/50 p-3">
-            <dt className="text-xs font-medium uppercase tracking-wider text-slate-500">
+        <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-xl border border-white/[0.06] bg-slate-950/50 p-3.5 backdrop-blur-md">
+            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Window
             </dt>
-            <dd className="mt-1 text-sm font-semibold text-slate-200">
+            <dd className="mt-1 font-mono text-sm font-bold text-white tabular-nums">
               {formatTimeRange(
                 recommendation.recommendedWindow.startTime,
                 recommendation.recommendedWindow.endTime
@@ -87,26 +91,26 @@ export function ActivityRecommendationCard({
             </dd>
           </div>
 
-          <div className="rounded-lg border border-slate-700/60 bg-slate-800/50 p-3">
-            <dt className="text-xs font-medium uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-white/[0.06] bg-slate-950/50 p-3.5 backdrop-blur-md">
+            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Avg AQI
             </dt>
-            <dd className="mt-1 text-sm font-semibold text-slate-200">
+            <dd className="mt-1 font-mono text-sm font-bold text-cyan-300 tabular-nums">
               {recommendation.recommendedWindow.averageUsAqi}
             </dd>
           </div>
 
-          <div className="rounded-lg border border-slate-700/60 bg-slate-800/50 p-3">
-            <dt className="text-xs font-medium uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-white/[0.06] bg-slate-950/50 p-3.5 backdrop-blur-md">
+            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Peak AQI
             </dt>
-            <dd className="mt-1 text-sm font-semibold text-slate-200">
+            <dd className="mt-1 font-mono text-sm font-bold text-white tabular-nums">
               {recommendation.recommendedWindow.peakUsAqi}
             </dd>
           </div>
 
-          <div className="rounded-lg border border-slate-700/60 bg-slate-800/50 p-3">
-            <dt className="text-xs font-medium uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-white/[0.06] bg-slate-950/50 p-3.5 backdrop-blur-md">
+            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Category
             </dt>
             <dd className="mt-1 text-sm font-semibold text-slate-200">
@@ -117,17 +121,17 @@ export function ActivityRecommendationCard({
       ) : null}
 
       {/* Threshold note */}
-      <p className="mt-4 text-xs text-slate-500">
+      <p className="mt-4 text-xs text-slate-400">
         Conservative peak AQI threshold for this profile:{" "}
-        <span className="font-medium text-slate-400">
+        <span className="font-mono font-medium text-cyan-300">
           ≤ {recommendation.thresholdMaxPeakAqi}
         </span>{" "}
-        · Windows evaluated: {recommendation.evaluatedWindowsCount}
+        · Windows evaluated: <span className="font-mono text-slate-300">{recommendation.evaluatedWindowsCount}</span>
       </p>
 
       {/* Health disclaimer */}
       <p
-        className="mt-3 rounded-lg border border-slate-700/40 bg-slate-800/40 px-3 py-2 text-xs text-slate-400"
+        className="mt-3.5 rounded-xl border border-white/[0.06] bg-slate-950/40 px-3.5 py-2.5 text-xs text-slate-400 leading-relaxed"
         aria-label="Health disclaimer"
       >
         ⚠️ These are forecast-based planning heuristics, not clinically validated

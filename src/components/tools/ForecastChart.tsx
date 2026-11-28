@@ -4,13 +4,23 @@ import { classifyUsAqi } from "@/lib/air-quality/aqi";
 import type { HourlyForecastPoint } from "@/types/air-quality";
 
 const AQI_CATEGORY_COLOURS: Record<string, string> = {
-  good: "bg-emerald-500",
-  moderate: "bg-yellow-400",
-  sensitive: "bg-orange-400",
-  unhealthy: "bg-red-500",
-  "very-unhealthy": "bg-purple-500",
-  hazardous: "bg-rose-900",
+  good: "bg-gradient-to-t from-emerald-600 to-emerald-400",
+  moderate: "bg-gradient-to-t from-amber-600 to-amber-400",
+  sensitive: "bg-gradient-to-t from-orange-600 to-orange-400",
+  unhealthy: "bg-gradient-to-t from-rose-700 to-rose-500",
+  "very-unhealthy": "bg-gradient-to-t from-purple-700 to-purple-500",
+  hazardous: "bg-gradient-to-t from-red-800 to-red-600",
   unavailable: "bg-slate-700",
+};
+
+const AQI_LEGEND_DOTS: Record<string, string> = {
+  good: "bg-emerald-400",
+  moderate: "bg-amber-400",
+  sensitive: "bg-orange-400",
+  unhealthy: "bg-rose-500",
+  "very-unhealthy": "bg-purple-400",
+  hazardous: "bg-red-500",
+  unavailable: "bg-slate-600",
 };
 
 function formatHour(isoTime: string): string {
@@ -36,16 +46,21 @@ export function ForecastChart({ hourly }: ForecastChartProps) {
 
   return (
     <div
-      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5"
+      className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1120]/75 p-5 sm:p-6 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
       aria-label="24-hour US AQI forecast chart"
     >
-      <h2 className="mb-4 text-sm font-semibold uppercase tracking-widest text-slate-400">
-        24-Hour US AQI Forecast
-      </h2>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
+          24-Hour US AQI Forecast
+        </h2>
+        <span className="font-mono text-xs text-slate-400">
+          Scale peak: {scale} AQI
+        </span>
+      </div>
 
-      {/* Chart bars */}
+      {/* Chart bars area */}
       <div
-        className="flex items-end gap-0.5 overflow-x-auto pb-1"
+        className="flex items-end gap-1 overflow-x-auto pb-2 pt-4"
         role="list"
         aria-label="Hourly AQI bars"
       >
@@ -55,7 +70,7 @@ export function ForecastChart({ hourly }: ForecastChartProps) {
             AQI_CATEGORY_COLOURS[category.id] ?? "bg-slate-700";
           const heightPct =
             point.usAqi !== null
-              ? Math.max(4, Math.round((point.usAqi / scale) * 100))
+              ? Math.max(6, Math.round((point.usAqi / scale) * 100))
               : 8;
           const label =
             point.usAqi !== null
@@ -67,13 +82,13 @@ export function ForecastChart({ hourly }: ForecastChartProps) {
               key={point.time}
               role="listitem"
               aria-label={label}
-              className="group relative flex min-w-[20px] flex-1 flex-col items-center"
+              className="group relative flex min-w-[24px] flex-1 flex-col items-center"
             >
-              {/* Bar */}
-              <div className="flex w-full flex-col-reverse" style={{ height: "80px" }}>
+              {/* Bar track and bar */}
+              <div className="flex w-full flex-col-reverse rounded-t-md bg-white/[0.02]" style={{ height: "96px" }}>
                 <div
-                  className={`w-full rounded-t transition-all ${colourClass} ${
-                    point.usAqi === null ? "opacity-30" : ""
+                  className={`w-full rounded-t-md transition-all duration-300 shadow-sm ${colourClass} ${
+                    point.usAqi === null ? "opacity-30" : "group-hover:brightness-110"
                   }`}
                   style={{ height: `${heightPct}%` }}
                 />
@@ -81,7 +96,7 @@ export function ForecastChart({ hourly }: ForecastChartProps) {
 
               {/* Tooltip */}
               <span
-                className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-slate-800 px-2 py-1 text-[10px] text-slate-200 group-hover:block"
+                className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/[0.1] bg-[#0b1120]/95 px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-100 shadow-2xl backdrop-blur-md group-hover:block"
                 aria-hidden="true"
               >
                 {label}
@@ -89,11 +104,11 @@ export function ForecastChart({ hourly }: ForecastChartProps) {
 
               {/* Hour label — show every 4th */}
               {hourly.indexOf(point) % 4 === 0 ? (
-                <span className="mt-1 text-[9px] text-slate-500" aria-hidden="true">
+                <span className="mt-1.5 font-mono text-[10px] text-slate-400" aria-hidden="true">
                   {formatHour(point.time)}
                 </span>
               ) : (
-                <span className="mt-1 text-[9px] text-transparent select-none" aria-hidden="true">
+                <span className="mt-1.5 text-[10px] text-transparent select-none" aria-hidden="true">
                   &nbsp;
                 </span>
               )}
@@ -103,7 +118,7 @@ export function ForecastChart({ hourly }: ForecastChartProps) {
       </div>
 
       {/* Legend */}
-      <div className="mt-4 flex flex-wrap gap-3">
+      <div className="mt-4 flex flex-wrap gap-3 border-t border-white/[0.04] pt-3.5">
         {[
           { id: "good", label: "Good (0–50)" },
           { id: "moderate", label: "Moderate (51–100)" },
@@ -112,9 +127,9 @@ export function ForecastChart({ hourly }: ForecastChartProps) {
           { id: "very-unhealthy", label: "Very Unhealthy (201–300)" },
           { id: "hazardous", label: "Hazardous (301–500)" },
         ].map(({ id, label }) => (
-          <span key={id} className="flex items-center gap-1.5 text-xs text-slate-400">
+          <span key={id} className="flex items-center gap-1.5 text-xs text-slate-300">
             <span
-              className={`inline-block h-2.5 w-2.5 rounded-sm ${AQI_CATEGORY_COLOURS[id]}`}
+              className={`inline-block h-2 w-2 rounded-full shadow-sm ${AQI_LEGEND_DOTS[id]}`}
               aria-hidden="true"
             />
             {label}
@@ -122,17 +137,12 @@ export function ForecastChart({ hourly }: ForecastChartProps) {
         ))}
         <span className="flex items-center gap-1.5 text-xs text-slate-400">
           <span
-            className="inline-block h-2.5 w-2.5 rounded-sm bg-slate-700 opacity-30"
+            className="inline-block h-2 w-2 rounded-full bg-slate-700 opacity-40"
             aria-hidden="true"
           />
           Data unavailable
         </span>
       </div>
-
-      <p className="mt-3 text-xs text-slate-500">
-        Source: Open-Meteo · Hourly US AQI forecast. Values are model estimates
-        and may differ from ground-level measurements.
-      </p>
     </div>
   );
 }

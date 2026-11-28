@@ -199,7 +199,7 @@ export default function ToolsPage() {
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       {/* Page heading */}
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-50">
+        <h1 className="text-2xl font-bold tracking-tight text-white">
           Forecast &amp; Activity Planner
         </h1>
         {locationLabel ? (
@@ -238,7 +238,7 @@ export default function ToolsPage() {
               onClick={refresh}
               disabled={isLoading || isRefreshing || refreshCooldown > 0}
               aria-label="Refresh forecast"
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-sm font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/[0.08] bg-slate-900/80 px-3.5 py-1.5 text-xs font-medium text-slate-200 transition-all duration-200 hover:border-cyan-500/40 hover:bg-slate-800 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#060913]"
             >
               <RefreshCw
                 className={`h-4 w-4 ${isRefreshing || isLoading ? "animate-spin" : ""}`}

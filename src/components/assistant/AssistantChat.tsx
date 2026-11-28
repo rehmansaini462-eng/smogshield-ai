@@ -88,7 +88,6 @@ export function AssistantChat() {
       };
       setMessages((prev) => [...prev, userMessage]);
     } else {
-      // Exclude the last user message from history if retrying it as the current message
       const last = messages[messages.length - 1];
       if (last?.role === "user" && last.content === trimmed) {
         historySource = messages.slice(0, -1);
@@ -162,13 +161,14 @@ export function AssistantChat() {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-4 px-4 py-6 sm:px-6 sm:py-8">
-      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/75 p-5 sm:flex-row sm:items-center">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-teal-500/30 bg-teal-500/10 text-teal-400">
+      {/* Copilot Header Card */}
+      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#0b1120]/75 p-5 sm:p-6 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.25)] sm:flex-row sm:items-center">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-500/30 bg-gradient-to-br from-cyan-500/20 via-slate-900 to-emerald-500/10 text-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.18)]">
             <Bot className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight text-slate-50">
+            <h1 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
               SmogShield AI Assistant
             </h1>
             <p className="mt-1 text-sm text-slate-400">
@@ -182,37 +182,38 @@ export function AssistantChat() {
           type="button"
           onClick={handleClear}
           disabled={isSending || messages.length === 0}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/90 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-slate-900/80 px-3.5 py-1.5 text-xs font-medium text-slate-300 transition-all duration-200 hover:border-cyan-500/30 hover:bg-slate-800 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Clear chat</span>
         </button>
       </section>
 
+      {/* Dynamic Telemetry Context Chip */}
       <section
         aria-label="Air quality context"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-slate-900/50 px-4 py-2.5 text-xs"
+        className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-white/[0.06] bg-[#0b1120]/60 px-4 py-2.5 text-xs backdrop-blur-md"
       >
         {activeAirQuality && activeLocation ? (
           <div className="flex flex-wrap items-center gap-2 text-slate-300">
-            <MapPin className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
+            <MapPin className="h-3.5 w-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
             <span>
               Open-Meteo model-based data for{" "}
-              <strong className="font-semibold text-slate-100">
+              <strong className="font-semibold text-white">
                 {activeLocation.name}
                 {activeLocation.admin1 ? `, ${activeLocation.admin1}` : ""}
                 {activeLocation.country ? `, ${activeLocation.country}` : ""}
               </strong>
             </span>
             {isDefaultLocation ? (
-              <span className="rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-300">
+              <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-medium text-cyan-300">
                 Default location
               </span>
             ) : null}
             <span aria-hidden="true" className="text-slate-600">
               {" "}·{" "}
             </span>
-            <span className="rounded-full border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 font-medium text-teal-300">
+            <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 font-mono font-medium text-cyan-300 tabular-nums">
               US AQI:{" "}
               {activeAirQuality.usAqi !== null
                 ? Math.round(activeAirQuality.usAqi)
@@ -222,7 +223,7 @@ export function AssistantChat() {
             <span aria-hidden="true" className="text-slate-600">
               {" "}·{" "}
             </span>
-            <span className="text-[11px] text-slate-400">
+            <span className="font-mono text-[11px] text-slate-400">
               Observation:{" "}
               {activeAirQuality.updatedAt
                 ? activeAirQuality.updatedAt.replace("T", " ")
@@ -238,7 +239,7 @@ export function AssistantChat() {
             aria-live="polite"
             className="flex flex-wrap items-center gap-2 text-slate-400"
           >
-            <Wind className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
+            <Wind className="h-3.5 w-3.5 text-cyan-400 animate-pulse" aria-hidden="true" />
             <span>
               Loading current air-quality estimates for {activeLocation.name}
               {activeLocation.admin1 ? `, ${activeLocation.admin1}` : ""}
@@ -264,7 +265,7 @@ export function AssistantChat() {
               <button
                 type="button"
                 onClick={refreshContext}
-                className="inline-flex items-center gap-1 rounded-md border border-rose-400/30 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-100 transition-colors hover:bg-rose-500/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400"
+                className="inline-flex items-center gap-1 rounded-md border border-rose-400/30 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-100 transition-colors hover:bg-rose-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
               >
                 <RefreshCw className="h-3 w-3" aria-hidden="true" />
                 <span>Retry</span>
@@ -279,7 +280,7 @@ export function AssistantChat() {
             </span>
             <Link
               href="/"
-              className="font-medium text-teal-400 hover:underline"
+              className="font-medium text-cyan-400 hover:text-cyan-300 hover:underline"
             >
               Load a city on Dashboard
             </Link>
@@ -287,7 +288,7 @@ export function AssistantChat() {
         )}
 
         <div className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-          <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+          <ShieldAlert className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
           <span>General information only · Not medical advice</span>
         </div>
       </section>
@@ -300,15 +301,16 @@ export function AssistantChat() {
         />
       ) : null}
 
+      {/* Chat Conversation Surface */}
       <section
         aria-label="Chat conversation"
-        className="flex min-h-[380px] flex-1 flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60"
+        className="flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1120]/65 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
       >
-        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
           {messages.length === 0 ? (
             <div className="flex h-full flex-col justify-center gap-5 py-6">
               <div className="max-w-lg space-y-1.5">
-                <p className="text-sm font-medium text-slate-200">
+                <p className="text-base font-semibold text-white">
                   How can SmogShield AI help today?
                 </p>
                 <p className="text-sm text-slate-400">

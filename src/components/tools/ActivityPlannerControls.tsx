@@ -65,10 +65,10 @@ function SegmentGroup<T extends string | number>({
 }) {
   return (
     <fieldset>
-      <legend className="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-400">
+      <legend className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
         {legend}
       </legend>
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={legend}>
+      <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label={legend}>
         {options.map((opt) => {
           const id = `${name}-${String(opt.value)}`;
           const isSelected = opt.value === selected;
@@ -76,10 +76,10 @@ function SegmentGroup<T extends string | number>({
             <label
               key={String(opt.value)}
               htmlFor={id}
-              className={`flex cursor-pointer flex-col rounded-lg border px-4 py-2.5 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal-400 ${
+              className={`flex cursor-pointer flex-col rounded-xl border px-4 py-2.5 transition-all duration-200 focus-within:outline-none focus-within:ring-2 focus-within:ring-cyan-400 ${
                 isSelected
-                  ? "border-teal-500/40 bg-teal-500/10 text-teal-300"
-                  : "border-slate-700 bg-slate-800/60 text-slate-300 hover:border-slate-600 hover:text-slate-100"
+                  ? "border-cyan-500/40 bg-gradient-to-r from-cyan-500/20 to-cyan-500/5 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.15)]"
+                  : "border-white/[0.08] bg-slate-900/60 text-slate-300 hover:border-white/[0.15] hover:bg-slate-800/70 hover:text-white"
               }`}
             >
               <input
@@ -92,7 +92,7 @@ function SegmentGroup<T extends string | number>({
                 className="sr-only"
                 aria-describedby={opt.description ? `${id}-desc` : undefined}
               />
-              <span className="text-sm font-medium">{opt.label}</span>
+              <span className="text-sm font-semibold tracking-tight">{opt.label}</span>
               {opt.description ? (
                 <span
                   id={`${id}-desc`}
@@ -115,36 +115,41 @@ export function ActivityPlannerControls({
 }: ActivityPlannerControlsProps) {
   return (
     <div
-      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5"
+      className="rounded-2xl border border-white/[0.08] bg-[#0b1120]/75 p-5 sm:p-6 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.25)] space-y-6"
       aria-label="Activity planner controls"
     >
-      <h2 className="mb-4 text-sm font-semibold uppercase tracking-widest text-slate-400">
-        Plan Your Outdoor Activity
-      </h2>
+      <div>
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
+          Plan Your Outdoor Activity
+        </h2>
+        <p className="mt-1 text-xs text-slate-400">
+          Configure your activity profile to calculate the lowest predicted exposure window across 24 hours.
+        </p>
+      </div>
 
-      <div className="flex flex-col gap-5">
-        <SegmentGroup
-          legend="Health Profile"
-          options={PROFILE_OPTIONS}
-          selected={value.profile}
-          name="profile"
-          onSelect={(profile) => onChange({ ...value, profile })}
-        />
-
-        <SegmentGroup
-          legend="Activity Intensity"
-          options={INTENSITY_OPTIONS}
-          selected={value.activity}
-          name="activity"
-          onSelect={(activity) => onChange({ ...value, activity })}
-        />
-
+      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         <SegmentGroup
           legend="Duration"
           options={DURATION_OPTIONS}
           selected={value.durationHours}
-          name="duration"
+          name="activity-duration"
           onSelect={(durationHours) => onChange({ ...value, durationHours })}
+        />
+
+        <SegmentGroup
+          legend="Profile"
+          options={PROFILE_OPTIONS}
+          selected={value.profile}
+          name="activity-profile"
+          onSelect={(profile) => onChange({ ...value, profile })}
+        />
+
+        <SegmentGroup
+          legend="Intensity"
+          options={INTENSITY_OPTIONS}
+          selected={value.activity}
+          name="activity-intensity"
+          onSelect={(activity) => onChange({ ...value, activity })}
         />
       </div>
     </div>

@@ -14,8 +14,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full flex flex-col bg-slate-950 font-sans text-slate-50">
+    <html lang="en" className="h-full antialiased dark">
+      <body className="min-h-full flex flex-col font-sans selection:bg-cyan-500/25 selection:text-cyan-200">
         <AirQualityProvider>{children}</AirQualityProvider>
       </body>
     </html>
