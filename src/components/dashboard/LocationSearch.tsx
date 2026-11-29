@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { memo, useEffect, useRef, useState, type FormEvent } from "react";
 import { Search, MapPin, Loader2, X } from "lucide-react";
 import { isAbortError } from "@/lib/air-quality/errors";
+import { safeParseJsonResponse } from "@/lib/air-quality/client-parse";
 import type { GeocodingLocation } from "@/types/air-quality";
 
 interface LocationSearchProps {
@@ -12,7 +13,7 @@ interface LocationSearchProps {
 }
 
 
-export function LocationSearch({
+export const LocationSearch = memo(function LocationSearch({
   selectedLocation,
   isDefaultLocation,
   onSelectLocation,
@@ -62,10 +63,10 @@ export function LocationSearch({
         `/api/geocoding?name=${encodeURIComponent(trimmed)}`,
         { signal: controller.signal }
       );
-      const payload = (await response.json()) as {
+      const payload = await safeParseJsonResponse<{
         results?: GeocodingLocation[];
         error?: { message?: string };
-      };
+      }>(response);
 
       if (
         controller.signal.aborted ||
@@ -76,13 +77,13 @@ export function LocationSearch({
 
       if (!response.ok) {
         setSearchError(
-          payload.error?.message ?? "Unable to search cities right now."
+          payload?.error?.message ?? "Unable to search cities right now."
         );
         setResults([]);
         return;
       }
 
-      setResults(payload.results ?? []);
+      setResults(payload?.results ?? []);
       setHasSearched(true);
     } catch (error) {
       if (
@@ -243,4 +244,4 @@ export function LocationSearch({
       ) : null}
     </section>
   );
-}
+});

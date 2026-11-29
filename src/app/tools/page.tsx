@@ -10,6 +10,7 @@ import { ActivityPlannerControls } from "@/components/tools/ActivityPlannerContr
 import { ActivityRecommendationCard } from "@/components/tools/ActivityRecommendationCard";
 import { evaluateActivityWindows } from "@/lib/air-quality/planner";
 import { isAbortError } from "@/lib/air-quality/errors";
+import { safeParseJsonResponse } from "@/lib/air-quality/client-parse";
 import type {
   ActivityPlanInput,
   ActivityWindowRecommendation,
@@ -108,16 +109,16 @@ function useForecast(location: GeocodingLocation | null) {
 
         if (controller.signal.aborted) return;
 
-        const payload = (await response.json()) as {
+        const payload = await safeParseJsonResponse<{
           data?: ForecastData;
           error?: { message?: string };
-        };
+        }>(response);
 
         if (controller.signal.aborted) return;
 
-        if (!response.ok || !payload.data) {
+        if (!response.ok || !payload?.data) {
           setErrorMessage(
-            payload.error?.message ??
+            payload?.error?.message ??
               "Unable to retrieve forecast data for this location."
           );
           return;

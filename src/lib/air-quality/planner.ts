@@ -90,19 +90,21 @@ export function evaluateActivityWindows(
     const peakUsAqi = Math.max(...aqiValues);
 
     if (peakUsAqi <= thresholdMaxPeakAqi) {
-      const startPoint = slice[0]!;
-      const endPoint = slice[slice.length - 1]!;
-      qualifyingWindows.push({
-        index: i,
-        evaluation: {
-          startTime: startPoint.time,
-          endTime: addOneHourToTimestamp(endPoint.time),
-          durationHours: input.durationHours,
-          averageUsAqi,
-          peakUsAqi,
-          category: classifyUsAqi(peakUsAqi),
-        },
-      });
+      const startPoint = slice[0];
+      const endPoint = slice[slice.length - 1];
+      if (startPoint && endPoint) {
+        qualifyingWindows.push({
+          index: i,
+          evaluation: {
+            startTime: startPoint.time,
+            endTime: addOneHourToTimestamp(endPoint.time),
+            durationHours: input.durationHours,
+            averageUsAqi,
+            peakUsAqi,
+            category: classifyUsAqi(peakUsAqi),
+          },
+        });
+      }
     }
   }
 
@@ -139,7 +141,19 @@ export function evaluateActivityWindows(
     return a.index - b.index;
   });
 
-  const best = qualifyingWindows[0]!.evaluation;
+  const bestWindow = qualifyingWindows[0];
+  if (!bestWindow) {
+    return {
+      hasRecommendation: false,
+      suitability: "no-suitable-window",
+      summary: `No upcoming ${input.durationHours}-hour window stays within the conservative peak US AQI threshold (≤ ${thresholdMaxPeakAqi}) for your selection. Consider indoor alternatives.`,
+      thresholdMaxPeakAqi,
+      recommendedWindow: null,
+      evaluatedWindowsCount: validWindowsCount,
+    };
+  }
+
+  const best = bestWindow.evaluation;
   const suitability =
     best.peakUsAqi <= 50 ? "lower-exposure" : "moderate-caution";
 

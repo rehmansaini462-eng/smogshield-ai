@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Wind, Sun, Gauge } from "lucide-react";
 import type { PollutantReading } from "@/types/air-quality";
 
@@ -22,7 +23,9 @@ function formatPollutantValue(value: number | null): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
-export function PollutantGrid({ pollutants }: PollutantGridProps) {
+export const PollutantGrid = memo(function PollutantGrid({
+  pollutants,
+}: PollutantGridProps) {
   return (
     <section aria-label="Pollutant breakdown">
       <div className="mb-3.5 flex items-center justify-between">
@@ -95,4 +98,4 @@ export function PollutantGrid({ pollutants }: PollutantGridProps) {
       </div>
     </section>
   );
-}
+});
