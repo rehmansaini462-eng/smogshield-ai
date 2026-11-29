@@ -66,6 +66,7 @@ describe("LocationSearch race-condition & abort handling", () => {
     fireEvent.submit(form);
 
     expect(firstSignal?.aborted).toBe(false);
+    expect(form).toHaveAttribute("aria-busy", "true");
 
     fireEvent.change(input, { target: { value: "Delhi" } });
     fireEvent.submit(form);

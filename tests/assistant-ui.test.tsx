@@ -33,6 +33,7 @@ describe("AssistantPage", () => {
       screen.getByText("Is it safe to exercise outdoors right now?")
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    expect(screen.getByRole("log", { name: "Message history" })).toBeInTheDocument();
   });
 
   it("sends a message, shows typing indicator, and displays the AI response", async () => {

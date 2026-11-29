@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assistantRequestSchema } from "@/lib/validation/assistant";
 import { generateAssistantReply } from "@/lib/ai/gemini";
-import { AirQualityServiceError } from "@/lib/air-quality/errors";
+import { AirQualityServiceError, isAbortError } from "@/lib/air-quality/errors";
 
 export const MAX_BODY_BYTES = 32 * 1024; // 32 KiB (32,768 bytes)
 
@@ -114,13 +114,7 @@ async function readAndParseBoundedJson(
       }
     }
   } catch (err) {
-    if (
-      request.signal.aborted ||
-      (typeof err === "object" &&
-        err !== null &&
-        "name" in err &&
-        (err as { name?: unknown }).name === "AbortError")
-    ) {
+    if (request.signal.aborted || isAbortError(err)) {
       return {
         success: false,
         response: NextResponse.json(

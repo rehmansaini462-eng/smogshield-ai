@@ -81,14 +81,17 @@ export function ForecastChart({ hourly }: ForecastChartProps) {
             <div
               key={point.time}
               role="listitem"
+              tabIndex={0}
               aria-label={label}
-              className="group relative flex min-w-[24px] flex-1 flex-col items-center"
+              className="group relative flex min-w-[24px] flex-1 flex-col items-center rounded-t-md focus:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400"
             >
               {/* Bar track and bar */}
               <div className="flex w-full flex-col-reverse rounded-t-md bg-white/[0.02]" style={{ height: "96px" }}>
                 <div
                   className={`w-full rounded-t-md transition-all duration-300 shadow-sm ${colourClass} ${
-                    point.usAqi === null ? "opacity-30" : "group-hover:brightness-110"
+                    point.usAqi === null
+                      ? "opacity-30"
+                      : "group-hover:brightness-110 group-focus-visible:brightness-110"
                   }`}
                   style={{ height: `${heightPct}%` }}
                 />
@@ -96,7 +99,7 @@ export function ForecastChart({ hourly }: ForecastChartProps) {
 
               {/* Tooltip */}
               <span
-                className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/[0.1] bg-[#0b1120]/95 px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-100 shadow-2xl backdrop-blur-md group-hover:block"
+                className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 hidden -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/[0.1] bg-[#0b1120]/95 px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-100 shadow-2xl backdrop-blur-md group-hover:block group-focus-visible:block"
                 aria-hidden="true"
               >
                 {label}

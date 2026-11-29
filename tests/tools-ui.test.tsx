@@ -89,7 +89,7 @@ describe("ToolsPage", () => {
   describe("loading state", () => {
     it("renders a loading skeleton while the forecast fetch is pending", async () => {
       // Return a pending promise only for forecast requests
-      mockForecastFetch(() => new Promise(() => {}));
+      mockForecastFetch(() => new Promise(() => { }));
 
       renderTools();
 
@@ -105,12 +105,16 @@ describe("ToolsPage", () => {
       successFetchMock(GOOD_FORECAST);
     });
 
-    it("renders 24 hourly AQI bars in the forecast chart", async () => {
+    it("renders 24 hourly AQI bars with keyboard accessibility in the forecast chart", async () => {
       renderTools();
 
       await waitFor(() => {
         const bars = screen.getAllByRole("listitem");
         expect(bars.length).toBe(24);
+        // Each bar must be focusable via keyboard with an informative label
+        expect(bars[0]).toHaveAttribute("tabIndex", "0");
+        expect(bars[0]).toHaveAttribute("aria-label");
+        expect(bars[0]?.getAttribute("aria-label")).toMatch(/US AQI/);
       });
     });
 
@@ -248,7 +252,7 @@ describe("ToolsPage", () => {
       });
     });
 
-    it("renders all profile, intensity, and duration options", async () => {
+    it("renders all profile, intensity, and duration options within semantic fieldsets", async () => {
       renderTools();
 
       await waitFor(() => {
@@ -259,6 +263,11 @@ describe("ToolsPage", () => {
         expect(screen.getByLabelText(/1 hour/i)).toBeInTheDocument();
         expect(screen.getByLabelText(/2 hours/i)).toBeInTheDocument();
         expect(screen.getByLabelText(/3 hours/i)).toBeInTheDocument();
+
+        // Verify native fieldset and legend grouping without redundant radiogroup role
+        const fieldsets = document.querySelectorAll("fieldset");
+        expect(fieldsets.length).toBe(3);
+        expect(document.querySelector('div[role="radiogroup"]')).toBeNull();
       });
     });
 

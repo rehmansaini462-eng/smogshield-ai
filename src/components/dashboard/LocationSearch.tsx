@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Search, MapPin, Loader2, X } from "lucide-react";
+import { isAbortError } from "@/lib/air-quality/errors";
 import type { GeocodingLocation } from "@/types/air-quality";
 
 interface LocationSearchProps {
@@ -10,14 +11,6 @@ interface LocationSearchProps {
   onSelectLocation: (location: GeocodingLocation) => void;
 }
 
-function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "name" in error &&
-    (error as { name?: unknown }).name === "AbortError"
-  );
-}
 
 export function LocationSearch({
   selectedLocation,
@@ -157,6 +150,7 @@ export function LocationSearch({
 
         <form
           onSubmit={handleSearch}
+          aria-busy={isSearching}
           className="flex w-full flex-col gap-2.5 sm:flex-row lg:max-w-md"
         >
           <div className="relative flex-1">

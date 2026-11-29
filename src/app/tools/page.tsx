@@ -9,6 +9,7 @@ import { HourlyForecastTable } from "@/components/tools/HourlyForecastTable";
 import { ActivityPlannerControls } from "@/components/tools/ActivityPlannerControls";
 import { ActivityRecommendationCard } from "@/components/tools/ActivityRecommendationCard";
 import { evaluateActivityWindows } from "@/lib/air-quality/planner";
+import { isAbortError } from "@/lib/air-quality/errors";
 import type {
   ActivityPlanInput,
   ActivityWindowRecommendation,
@@ -16,14 +17,6 @@ import type {
   GeocodingLocation,
 } from "@/types/air-quality";
 
-function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "name" in error &&
-    (error as { name?: unknown }).name === "AbortError"
-  );
-}
 
 function ToolsSkeleton() {
   return (

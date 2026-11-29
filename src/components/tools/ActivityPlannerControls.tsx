@@ -68,7 +68,7 @@ function SegmentGroup<T extends string | number>({
       <legend className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
         {legend}
       </legend>
-      <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label={legend}>
+      <div className="flex flex-wrap gap-2.5">
         {options.map((opt) => {
           const id = `${name}-${String(opt.value)}`;
           const isSelected = opt.value === selected;

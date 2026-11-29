@@ -306,7 +306,11 @@ export function AssistantChat() {
         aria-label="Chat conversation"
         className="flex min-h-[420px] flex-1 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1120]/65 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.25)]"
       >
-        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+        <div
+          role="log"
+          aria-label="Message history"
+          className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6"
+        >
           {messages.length === 0 ? (
             <div className="flex h-full flex-col justify-center gap-5 py-6">
               <div className="max-w-lg space-y-1.5">

@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { isAbortError } from "@/lib/air-quality/errors";
 import type { AirQualityData, GeocodingLocation } from "@/types/air-quality";
 
 export const DEFAULT_LOCATION: GeocodingLocation = {
@@ -35,14 +36,6 @@ export interface AirQualitySessionValue {
 
 const AirQualityContext = createContext<AirQualitySessionValue | null>(null);
 
-function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "name" in error &&
-    (error as { name?: unknown }).name === "AbortError"
-  );
-}
 
 export function useAirQualityState(): AirQualitySessionValue {
   const [selectedLocation, setSelectedLocation] =
