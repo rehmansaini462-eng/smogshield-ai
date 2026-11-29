@@ -419,8 +419,6 @@ SmogShield AI includes a 136-test automated suite covering data transformations,
 ## Screenshots & Demo
 
 - **Live Application**: [https://smogshield-ai-mu.vercel.app](https://smogshield-ai-mu.vercel.app/)
-- **Interface Previews**: The application is publicly deployed with the complete premium dark glassmorphism interface. Explore the live dashboard, AI assistant, and activity planner directly at the production URL.
-- **Demo Video**: *Pending* (Video demonstration will be linked once available).
 
 ---
 
